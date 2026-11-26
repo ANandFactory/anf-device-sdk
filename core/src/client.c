@@ -1,4 +1,5 @@
 #include "anf/client.h"
+#include "anf/activate.h"
 #include <string.h>
 #include <stdio.h>
 
@@ -53,6 +54,8 @@ void anf_client_configure(anf_client_t *c, const anf_client_config_t *cfg)
         strncpy(c->device_serial, cfg->device_serial, sizeof(c->device_serial) - 1);
     if (cfg->org_token)
         strncpy(c->org_token, cfg->org_token, sizeof(c->org_token) - 1);
+    if (cfg->device_token)
+        strncpy(c->device_token, cfg->device_token, sizeof(c->device_token) - 1);
     if (cfg->wifi_ssid)
         strncpy(c->wifi_ssid, cfg->wifi_ssid, sizeof(c->wifi_ssid) - 1);
     if (cfg->wifi_pass)
@@ -85,12 +88,18 @@ static bool request_session(anf_client_t *c)
     set_state(c, ANF_STATE_SESSION_REQUESTING);
 
     char body[256];
-    size_t body_len = anf_session_build_request(body, sizeof(body),
-                                                 c->device_serial, NULL);
-    if (body_len == 0) return false;
-
+    size_t body_len;
     char auth[256];
-    snprintf(auth, sizeof(auth), "Bearer %s", c->org_token);
+
+    if (c->device_token[0]) {
+        body_len = anf_device_session_build_request(body, sizeof(body), "media");
+        snprintf(auth, sizeof(auth), "Bearer %s", c->device_token);
+    } else {
+        body_len = anf_session_build_request(body, sizeof(body),
+                                              c->device_serial, NULL);
+        snprintf(auth, sizeof(auth), "Bearer %s", c->org_token);
+    }
+    if (body_len == 0) return false;
 
     char resp[1024];
     int code = c->port.http_post(c->session_url, auth, body, body_len,

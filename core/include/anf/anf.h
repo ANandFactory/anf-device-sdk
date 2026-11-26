@@ -6,6 +6,7 @@
 #include "anf/session.h"
 #include "anf/hello.h"
 #include "anf/ack.h"
+#include "anf/activate.h"
 #include "anf/client.h"
 
 #endif

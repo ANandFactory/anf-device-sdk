@@ -108,6 +108,7 @@ typedef void (*anf_event_cb_t)(anf_client_t *client, anf_event_type_t event,
 typedef struct {
     const char *device_serial;
     const char *org_token;
+    const char *device_token;
     const char *wifi_ssid;
     const char *wifi_pass;
     const char *session_url;
@@ -121,6 +122,7 @@ typedef struct {
 #define ANF_CLIENT_CONFIG_DEFAULTS { \
     .device_serial = NULL,           \
     .org_token = NULL,               \
+    .device_token = NULL,            \
     .wifi_ssid = NULL,               \
     .wifi_pass = NULL,               \
     .session_url = NULL,             \
@@ -146,6 +148,7 @@ struct anf_client {
 
     char device_serial[ANF_MAX_CRED_LEN];
     char org_token[ANF_MAX_CRED_LEN];
+    char device_token[ANF_MAX_CRED_LEN];
     char wifi_ssid[64];
     char wifi_pass[128];
     char session_url[ANF_MAX_URL_LEN];
