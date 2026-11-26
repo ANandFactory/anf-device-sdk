@@ -5,6 +5,10 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define ANF_HELLO_KEY_MAX   65
 #define ANF_HELLO_TOKEN_MAX 128
 #define ANF_HELLO_ADDR_MAX  64
@@ -30,5 +34,9 @@ size_t anf_hello_build(char *buf, size_t buf_size,
 
 bool anf_resume_parse(const char *json, size_t json_len,
                       anf_resume_t *resume);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

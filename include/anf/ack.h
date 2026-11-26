@@ -6,6 +6,10 @@
 #include <stdbool.h>
 #include "anf/protocol.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef enum {
     ANF_MSG_UNKNOWN = 0,
     ANF_MSG_RESUME,
@@ -31,5 +35,9 @@ bool anf_durable_ack_parse(const char *json, size_t json_len,
 
 bool anf_error_parse(const char *json, size_t json_len,
                      anf_error_msg_t *err);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

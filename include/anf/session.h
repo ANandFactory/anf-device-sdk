@@ -4,6 +4,10 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #define ANF_TOKEN_MAX   128
 #define ANF_URL_MAX     256
 #define ANF_SERIAL_MAX  32
@@ -23,5 +27,9 @@ size_t anf_session_build_request(char *buf, size_t buf_size,
 
 bool anf_session_parse_response(const char *json, size_t json_len,
                                 anf_session_t *session);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

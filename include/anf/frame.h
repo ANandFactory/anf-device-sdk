@@ -5,6 +5,10 @@
 #include <stddef.h>
 #include <stdbool.h>
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 typedef struct {
     uint64_t chunk_seq;
     int64_t  root_at;
@@ -29,5 +33,9 @@ bool anf_frame_decode(const uint8_t *buf, size_t buf_len,
                       const uint8_t **data_ptr, size_t *data_len);
 
 uint32_t anf_crc32(const uint8_t *data, size_t len);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif
