@@ -112,6 +112,81 @@ class AnfDevice(
         return Pair(ws, sess.sessionToken)
     }
 
+    // --- Transcripts ---
+
+    fun transcripts(rootID: String, fromMs: Long, toMs: Long): List<Map<String, Any>> {
+        val sess = session("media")
+        val url = "${sess.endpoint}/v2/media/$rootID/transcripts?from=$fromMs&to=$toMs"
+        val data = get(url, sess.sessionToken)
+        @Suppress("UNCHECKED_CAST")
+        return gson.fromJson(data, List::class.java) as? List<Map<String, Any>> ?: emptyList()
+    }
+
+    // --- Playback ---
+
+    fun hlsPlaylistURL(rootID: String, fromMs: Long, toMs: Long): String {
+        val sess = session("media")
+        return "${sess.endpoint}/v2/media/$rootID/hls/playlist.m3u8?from=$fromMs&to=$toMs&token=${sess.sessionToken}"
+    }
+
+    // --- Share ---
+
+    data class ShareResult(val id: String, @SerializedName("share_url") val shareURL: String,
+                           @SerializedName("expires_at") val expiresAt: String)
+
+    fun createShare(rootID: String, scope: String = "full", expiresIn: Int = 86400): ShareResult {
+        val sess = session("media")
+        val url = "${sess.endpoint}/v2/media/$rootID/shares"
+        val body = mapOf("scope" to scope, "expires_in" to expiresIn.toString())
+        val data = postAuth(url, body, sess.sessionToken)
+        return gson.fromJson(data, ShareResult::class.java)
+    }
+
+    // --- Export ---
+
+    data class ExportTask(val id: String, val status: String,
+                          @SerializedName("download_url") val downloadURL: String = "",
+                          val error: String = "")
+
+    fun exportCreate(rootID: String, fromMs: Long, toMs: Long, format: String = "wav"): ExportTask {
+        val sess = session("media")
+        val url = "${sess.endpoint}/v2/media/$rootID/export"
+        val body = mapOf("from_ms" to fromMs.toString(), "to_ms" to toMs.toString(), "format" to format)
+        val data = postAuth(url, body, sess.sessionToken)
+        return gson.fromJson(data, ExportTask::class.java)
+    }
+
+    fun exportStatus(rootID: String, taskID: String): ExportTask {
+        val sess = session("media")
+        val url = "${sess.endpoint}/v2/media/$rootID/export/$taskID"
+        val data = get(url, sess.sessionToken)
+        return gson.fromJson(data, ExportTask::class.java)
+    }
+
+    // --- Private helpers ---
+
     private fun post(url: String, body: Map<String, String>, token: String?): String =
         Companion.post(url, body, token)
+
+    private fun postAuth(url: String, body: Map<String, String>, token: String): String =
+        Companion.post(url, body, token)
+
+    private fun get(url: String, token: String): String {
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.requestMethod = "GET"
+        conn.setRequestProperty("Authorization", "Bearer $token")
+        conn.connectTimeout = 30000
+        conn.readTimeout = 30000
+
+        val code = conn.responseCode
+        val stream = if (code >= 400) conn.errorStream else conn.inputStream
+        val text = stream.bufferedReader().readText()
+
+        if (code >= 400) {
+            val errMsg = try { Gson().fromJson(text, Map::class.java)?.get("error")?.toString() ?: "" }
+                         catch (_: Exception) { "" }
+            throw AnfDeviceError.HttpError(code, errMsg)
+        }
+        return text
+    }
 }

@@ -160,6 +160,163 @@ public class AnfDevice {
         }
     }
 
+    // MARK: - Transcription
+
+    public struct TranscribeResult {
+        public let text: String
+        public let language: String
+        public let duration: Double
+    }
+
+    public func transcripts(
+        rootID: String, fromMs: Int64, toMs: Int64,
+        completion: @escaping (Result<[[String: Any]], AnfDeviceError>) -> Void
+    ) {
+        session(service: "media") { [self] result in
+            switch result {
+            case .success(let sess):
+                let url = "\(sess.endpoint)/v2/media/\(rootID)/transcripts?from=\(fromMs)&to=\(toMs)"
+                Self.get(url: url, token: sess.sessionToken) { res in
+                    switch res {
+                    case .success(let data):
+                        let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+                        completion(.success(arr))
+                    case .failure(let err): completion(.failure(err))
+                    }
+                }
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    // MARK: - Playback
+
+    public func hlsPlaylistURL(
+        rootID: String, fromMs: Int64, toMs: Int64,
+        completion: @escaping (Result<String, AnfDeviceError>) -> Void
+    ) {
+        session(service: "media") { result in
+            switch result {
+            case .success(let sess):
+                let url = "\(sess.endpoint)/v2/media/\(rootID)/hls/playlist.m3u8?from=\(fromMs)&to=\(toMs)&token=\(sess.sessionToken)"
+                completion(.success(url))
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    // MARK: - Share
+
+    public struct ShareResult {
+        public let id: String
+        public let shareURL: String
+        public let expiresAt: String
+    }
+
+    public func createShare(
+        rootID: String,
+        scope: String = "full",
+        fromMs: Int64 = 0, toMs: Int64 = 0,
+        expiresIn: Int = 86400,
+        completion: @escaping (Result<ShareResult, AnfDeviceError>) -> Void
+    ) {
+        session(service: "media") { [self] result in
+            switch result {
+            case .success(let sess):
+                let url = "\(sess.endpoint)/v2/media/\(rootID)/shares"
+                var body: [String: Any] = ["scope": scope, "expires_in": expiresIn]
+                if fromMs > 0 { body["from_ms"] = fromMs }
+                if toMs > 0 { body["to_ms"] = toMs }
+                Self.postAny(url: url, body: body, token: sess.sessionToken) { res in
+                    switch res {
+                    case .success(let data):
+                        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                            completion(.failure(.parseError("Invalid share response")))
+                            return
+                        }
+                        completion(.success(ShareResult(
+                            id: json["id"] as? String ?? "",
+                            shareURL: json["share_url"] as? String ?? "",
+                            expiresAt: json["expires_at"] as? String ?? ""
+                        )))
+                    case .failure(let err): completion(.failure(err))
+                    }
+                }
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    // MARK: - Export
+
+    public struct ExportTask {
+        public let id: String
+        public let status: String
+        public let downloadURL: String
+        public let error: String
+    }
+
+    public func exportCreate(
+        rootID: String, fromMs: Int64, toMs: Int64, format: String = "wav",
+        completion: @escaping (Result<ExportTask, AnfDeviceError>) -> Void
+    ) {
+        session(service: "media") { [self] result in
+            switch result {
+            case .success(let sess):
+                let url = "\(sess.endpoint)/v2/media/\(rootID)/export"
+                let body: [String: Any] = ["from_ms": fromMs, "to_ms": toMs, "format": format]
+                Self.postAny(url: url, body: body, token: sess.sessionToken) { res in
+                    switch res {
+                    case .success(let data):
+                        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                            completion(.failure(.parseError("Invalid export response")))
+                            return
+                        }
+                        completion(.success(ExportTask(
+                            id: json["id"] as? String ?? "",
+                            status: json["status"] as? String ?? "",
+                            downloadURL: json["download_url"] as? String ?? "",
+                            error: json["error"] as? String ?? ""
+                        )))
+                    case .failure(let err): completion(.failure(err))
+                    }
+                }
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    public func exportStatus(
+        rootID: String, taskID: String,
+        completion: @escaping (Result<ExportTask, AnfDeviceError>) -> Void
+    ) {
+        session(service: "media") { [self] result in
+            switch result {
+            case .success(let sess):
+                let url = "\(sess.endpoint)/v2/media/\(rootID)/export/\(taskID)"
+                Self.get(url: url, token: sess.sessionToken) { res in
+                    switch res {
+                    case .success(let data):
+                        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                            completion(.failure(.parseError("Invalid export status")))
+                            return
+                        }
+                        completion(.success(ExportTask(
+                            id: json["id"] as? String ?? "",
+                            status: json["status"] as? String ?? "",
+                            downloadURL: json["download_url"] as? String ?? "",
+                            error: json["error"] as? String ?? ""
+                        )))
+                    case .failure(let err): completion(.failure(err))
+                    }
+                }
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    // MARK: - Private helpers
+
     private static func cleanURL(_ url: String) -> String {
         var u = url
         while u.hasSuffix("/") { u = String(u.dropLast()) }
@@ -194,6 +351,71 @@ public class AnfDevice {
             }
             if http.statusCode == 409 {
                 completion(.failure(.alreadyActivated))
+                return
+            }
+            if http.statusCode >= 400 {
+                let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String ?? ""
+                completion(.failure(.httpError(statusCode: http.statusCode, message: msg)))
+                return
+            }
+            completion(.success(data))
+        }.resume()
+    }
+
+    private static func get(
+        url: String,
+        token: String,
+        completion: @escaping (Result<Data, AnfDeviceError>) -> Void
+    ) {
+        guard let reqURL = URL(string: url) else {
+            completion(.failure(.parseError("Invalid URL")))
+            return
+        }
+        var req = URLRequest(url: reqURL)
+        req.httpMethod = "GET"
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+
+        URLSession.shared.dataTask(with: req) { data, response, error in
+            if let error = error {
+                completion(.failure(.networkError(error)))
+                return
+            }
+            guard let http = response as? HTTPURLResponse, let data = data else {
+                completion(.failure(.parseError("No response")))
+                return
+            }
+            if http.statusCode >= 400 {
+                let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String ?? ""
+                completion(.failure(.httpError(statusCode: http.statusCode, message: msg)))
+                return
+            }
+            completion(.success(data))
+        }.resume()
+    }
+
+    private static func postAny(
+        url: String,
+        body: [String: Any],
+        token: String,
+        completion: @escaping (Result<Data, AnfDeviceError>) -> Void
+    ) {
+        guard let reqURL = URL(string: url) else {
+            completion(.failure(.parseError("Invalid URL")))
+            return
+        }
+        var req = URLRequest(url: reqURL)
+        req.httpMethod = "POST"
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+
+        URLSession.shared.dataTask(with: req) { data, response, error in
+            if let error = error {
+                completion(.failure(.networkError(error)))
+                return
+            }
+            guard let http = response as? HTTPURLResponse, let data = data else {
+                completion(.failure(.parseError("No response")))
                 return
             }
             if http.statusCode >= 400 {
