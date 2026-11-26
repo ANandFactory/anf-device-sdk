@@ -1,0 +1,15 @@
+{
+    "name": "anf-device-sdk",
+    "version": "0.1.0",
+    "description": "AnandFactory media engine C SDK for wearable devices",
+    "keywords": "anandfactory,media,streaming,websocket,ble,iot",
+    "authors": {
+        "name": "Omi Team"
+    },
+    "frameworks": ["arduino", "espidf"],
+    "platforms": ["espressif32", "nordicnrf52"],
+    "build": {
+        "flags": ["-Iinclude"],
+        "srcFilter": ["+<src/>"]
+    }
+}
