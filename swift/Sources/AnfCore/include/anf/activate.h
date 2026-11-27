@@ -74,6 +74,9 @@ typedef struct {
     char current_version[32];
     bool has_available;
     anf_firmware_info_t available;
+    bool update_blocked;
+    char blocked_reasons[512];
+    char blocked_version[32];
 } anf_firmware_check_result_t;
 
 size_t anf_firmware_check_build_request(char *buf, size_t buf_size,

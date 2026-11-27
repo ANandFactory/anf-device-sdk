@@ -333,6 +333,10 @@ public class AnfDevice {
         public let upToDate: Bool
         public let currentVersion: String
         public let available: FirmwareInfo?
+        public let updateBlocked: Bool
+        public let blockedReasons: [String]
+        public let blockedVersion: String
+        public let compatibility: [String: String]
     }
 
     public struct FirmwareListResult {
@@ -357,10 +361,18 @@ public class AnfDevice {
                 if let av = json["available"] as? [String: Any] {
                     available = Self.parseFirmwareInfo(av)
                 }
+                var compat: [String: String] = [:]
+                if let c = json["compatibility"] as? [String: Any] {
+                    for (k, v) in c { compat[k] = "\(v)" }
+                }
                 completion(.success(FirmwareCheckResult(
                     upToDate: json["up_to_date"] as? Bool ?? true,
                     currentVersion: json["current_version"] as? String ?? "",
-                    available: available
+                    available: available,
+                    updateBlocked: json["update_blocked"] as? Bool ?? false,
+                    blockedReasons: json["blocked_reasons"] as? [String] ?? [],
+                    blockedVersion: json["blocked_version"] as? String ?? "",
+                    compatibility: compat
                 )))
             case .failure(let err): completion(.failure(err))
             }
@@ -390,6 +402,24 @@ public class AnfDevice {
 
     public func downloadFirmwareURL(firmwareID: String) -> String {
         return Self.cleanURL(baseURL) + "/api/v1/devices/firmware/\(firmwareID)/download"
+    }
+
+    public func downloadDeviceFirmwareURL(firmwareID: String, completion: @escaping (Result<String, AnfDeviceError>) -> Void) {
+        let url = Self.cleanURL(baseURL) + "/api/v1/devices/firmware/\(firmwareID)/download?token=\(token)"
+        completion(.success(url))
+    }
+
+    public func downloadDeviceFirmware(
+        firmwareID: String,
+        completion: @escaping (Result<Data, AnfDeviceError>) -> Void
+    ) {
+        let url = Self.cleanURL(baseURL) + "/api/v1/devices/firmware/\(firmwareID)/download"
+        Self.get(url: url, token: token) { res in
+            switch res {
+            case .success(let data): completion(.success(data))
+            case .failure(let err): completion(.failure(err))
+            }
+        }
     }
 
     public func reportFirmwareUpdate(

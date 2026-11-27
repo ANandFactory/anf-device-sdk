@@ -173,7 +173,11 @@ class AnfDevice(
 
     data class FirmwareCheckResult(@SerializedName("up_to_date") val upToDate: Boolean = true,
                                    @SerializedName("current_version") val currentVersion: String = "",
-                                   val available: FirmwareInfo? = null)
+                                   val available: FirmwareInfo? = null,
+                                   @SerializedName("update_blocked") val updateBlocked: Boolean = false,
+                                   @SerializedName("blocked_reasons") val blockedReasons: List<String> = emptyList(),
+                                   @SerializedName("blocked_version") val blockedVersion: String = "",
+                                   val compatibility: Map<String, Any> = emptyMap())
 
     data class FirmwareListResult(@SerializedName("current_version") val currentVersion: String = "",
                                   val firmware: List<FirmwareInfo> = emptyList())
@@ -191,6 +195,10 @@ class AnfDevice(
 
     fun downloadFirmwareURL(firmwareID: String): String {
         return cleanURL(baseURL) + "/api/v1/devices/firmware/$firmwareID/download"
+    }
+
+    fun downloadDeviceFirmwareURL(firmwareID: String): String {
+        return cleanURL(baseURL) + "/api/v1/devices/firmware/$firmwareID/download?token=$token"
     }
 
     fun reportFirmwareUpdate(firmwareVersionID: String, status: String, errorMessage: String = "") {

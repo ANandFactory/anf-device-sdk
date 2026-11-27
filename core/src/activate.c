@@ -208,6 +208,16 @@ bool anf_firmware_check_parse_response(const char *json, size_t json_len,
     anf_json_get_str(json, json_len, "current_version",
                      result->current_version, sizeof(result->current_version));
 
+    char blocked_str[8] = {0};
+    if (anf_json_get_str(json, json_len, "update_blocked", blocked_str, sizeof(blocked_str)) >= 0)
+        result->update_blocked = (blocked_str[0] == 't');
+
+    anf_json_get_str(json, json_len, "blocked_version",
+                     result->blocked_version, sizeof(result->blocked_version));
+
+    anf_json_get_str(json, json_len, "blocked_reasons",
+                     result->blocked_reasons, sizeof(result->blocked_reasons));
+
     const char *avail = strstr(json, "\"available\"");
     if (avail) {
         const char *obj = strchr(avail, '{');
