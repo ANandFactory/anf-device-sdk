@@ -118,11 +118,13 @@ public class AnfDevice {
     }
 
     public func session(
-        service: String,
+        service: String, firmwareVersion: String = "",
         completion: @escaping (Result<AnfDeviceSession, AnfDeviceError>) -> Void
     ) {
         let url = baseURL + "/api/v1/devices/sessions"
-        Self.post(url: url, body: ["service": service], token: token) { result in
+        var body = ["service": service]
+        if !firmwareVersion.isEmpty { body["firmware_version"] = firmwareVersion }
+        Self.post(url: url, body: body, token: token) { result in
             switch result {
             case .success(let data):
                 guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -313,6 +315,111 @@ public class AnfDevice {
             case .failure(let err): completion(.failure(err))
             }
         }
+    }
+
+    // MARK: - Firmware OTA
+
+    public struct FirmwareInfo {
+        public let id: String
+        public let version: String
+        public let channel: String
+        public let hash: String
+        public let size: Int64
+        public let releaseNotes: String
+        public let downloadURL: String
+    }
+
+    public struct FirmwareCheckResult {
+        public let upToDate: Bool
+        public let currentVersion: String
+        public let available: FirmwareInfo?
+    }
+
+    public struct FirmwareListResult {
+        public let currentVersion: String
+        public let firmware: [FirmwareInfo]
+    }
+
+    public func checkFirmware(
+        currentVersion: String,
+        completion: @escaping (Result<FirmwareCheckResult, AnfDeviceError>) -> Void
+    ) {
+        let url = Self.cleanURL(baseURL) + "/api/v1/devices/firmware/check"
+        let body: [String: String] = ["firmware_version": currentVersion]
+        Self.post(url: url, body: body, token: token) { res in
+            switch res {
+            case .success(let data):
+                guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    completion(.failure(.parseError("Invalid firmware check response")))
+                    return
+                }
+                var available: FirmwareInfo?
+                if let av = json["available"] as? [String: Any] {
+                    available = Self.parseFirmwareInfo(av)
+                }
+                completion(.success(FirmwareCheckResult(
+                    upToDate: json["up_to_date"] as? Bool ?? true,
+                    currentVersion: json["current_version"] as? String ?? "",
+                    available: available
+                )))
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    public func listFirmware(
+        completion: @escaping (Result<FirmwareListResult, AnfDeviceError>) -> Void
+    ) {
+        let url = Self.cleanURL(baseURL) + "/api/v1/devices/firmware"
+        Self.get(url: url, token: token) { res in
+            switch res {
+            case .success(let data):
+                guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    completion(.failure(.parseError("Invalid firmware list response")))
+                    return
+                }
+                let items = (json["firmware"] as? [[String: Any]] ?? []).map { Self.parseFirmwareInfo($0) }
+                completion(.success(FirmwareListResult(
+                    currentVersion: json["current_version"] as? String ?? "",
+                    firmware: items
+                )))
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    public func downloadFirmwareURL(firmwareID: String) -> String {
+        return Self.cleanURL(baseURL) + "/api/v1/devices/firmware/\(firmwareID)/download"
+    }
+
+    public func reportFirmwareUpdate(
+        firmwareVersionID: String, status: String, errorMessage: String = "",
+        completion: @escaping (Result<Void, AnfDeviceError>) -> Void
+    ) {
+        let url = Self.cleanURL(baseURL) + "/api/v1/devices/firmware/report"
+        let body: [String: Any] = [
+            "firmware_version_id": firmwareVersionID,
+            "status": status,
+            "error_message": errorMessage
+        ]
+        Self.postAny(url: url, body: body, token: token) { res in
+            switch res {
+            case .success: completion(.success(()))
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    private static func parseFirmwareInfo(_ json: [String: Any]) -> FirmwareInfo {
+        FirmwareInfo(
+            id: json["id"] as? String ?? "",
+            version: json["version"] as? String ?? "",
+            channel: json["channel"] as? String ?? "",
+            hash: json["hash"] as? String ?? "",
+            size: json["size"] as? Int64 ?? 0,
+            releaseNotes: json["release_notes"] as? String ?? "",
+            downloadURL: json["download_url"] as? String ?? ""
+        )
     }
 
     // MARK: - Private helpers

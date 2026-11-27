@@ -98,8 +98,9 @@ class AnfDevice(
         }
     }
 
-    fun session(service: String): DeviceSession {
-        val body = mapOf("service" to service)
+    fun session(service: String, firmwareVersion: String = ""): DeviceSession {
+        val body = mutableMapOf("service" to service)
+        if (firmwareVersion.isNotEmpty()) body["firmware_version"] = firmwareVersion
         val data = post(cleanURL(baseURL) + "/api/v1/devices/sessions", body, token)
         return gson.fromJson(data, DeviceSession::class.java)
     }
@@ -161,6 +162,40 @@ class AnfDevice(
         val url = "${sess.endpoint}/v2/media/$rootID/export/$taskID"
         val data = get(url, sess.sessionToken)
         return gson.fromJson(data, ExportTask::class.java)
+    }
+
+    // --- Firmware OTA ---
+
+    data class FirmwareInfo(val id: String = "", val version: String = "", val channel: String = "",
+                            val hash: String = "", val size: Long = 0,
+                            @SerializedName("release_notes") val releaseNotes: String = "",
+                            @SerializedName("download_url") val downloadURL: String = "")
+
+    data class FirmwareCheckResult(@SerializedName("up_to_date") val upToDate: Boolean = true,
+                                   @SerializedName("current_version") val currentVersion: String = "",
+                                   val available: FirmwareInfo? = null)
+
+    data class FirmwareListResult(@SerializedName("current_version") val currentVersion: String = "",
+                                  val firmware: List<FirmwareInfo> = emptyList())
+
+    fun checkFirmware(currentVersion: String): FirmwareCheckResult {
+        val body = mapOf("firmware_version" to currentVersion)
+        val data = post(cleanURL(baseURL) + "/api/v1/devices/firmware/check", body, token)
+        return gson.fromJson(data, FirmwareCheckResult::class.java)
+    }
+
+    fun listFirmware(): FirmwareListResult {
+        val data = get(cleanURL(baseURL) + "/api/v1/devices/firmware", token)
+        return gson.fromJson(data, FirmwareListResult::class.java)
+    }
+
+    fun downloadFirmwareURL(firmwareID: String): String {
+        return cleanURL(baseURL) + "/api/v1/devices/firmware/$firmwareID/download"
+    }
+
+    fun reportFirmwareUpdate(firmwareVersionID: String, status: String, errorMessage: String = "") {
+        val body = mapOf("firmware_version_id" to firmwareVersionID, "status" to status, "error_message" to errorMessage)
+        post(cleanURL(baseURL) + "/api/v1/devices/firmware/report", body, token)
     }
 
     // --- Private helpers ---
