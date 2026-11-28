@@ -231,15 +231,16 @@ public class AnfDevice {
         session(service: "media") { [self] result in
             switch result {
             case .success(let sess):
-                Self.get(url: "\(sess.endpoint)/v2/devices", token: sess.sessionToken) { res in
+                Self.get(url: "\(sess.endpoint)/devices", token: sess.sessionToken) { res in
                     switch res {
                     case .success(let data):
-                        let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+                        let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+                        let arr = parsed["devices"] as? [[String: Any]] ?? []
                         let devices = arr.map { m in
                             DeviceRoot(
-                                id: m["id"] as? String ?? "",
+                                id: m["root_id"] as? String ?? "",
                                 rootId: m["root_id"] as? String ?? "",
-                                highWatermark: m["high_watermark"] as? Int64 ?? 0
+                                highWatermark: m["watermark"] as? Int64 ?? 0
                             )
                         }
                         completion(.success(devices))
@@ -282,7 +283,7 @@ public class AnfDevice {
                 if let a = afterLsn { params.append("after_lsn=\(a)") }
                 if let ln = lanes { params.append("lanes=\(ln)") }
                 let query = params.isEmpty ? "" : "?" + params.joined(separator: "&")
-                let url = "\(sess.endpoint)/v2/media/\(rootID)/entries\(query)"
+                let url = "\(sess.endpoint)/media/\(rootID)/entries\(query)"
                 Self.get(url: url, token: sess.sessionToken) { res in
                     switch res {
                     case .success(let data):
@@ -307,6 +308,174 @@ public class AnfDevice {
         }
     }
 
+    // MARK: - Recordings
+
+    public struct MediaRecording {
+        public let recordingId: String
+        public let deviceId: String
+        public let status: String
+        public let startMs: Int64
+        public let endMs: Int64
+        public let durationMs: Int64
+        public let entryCount: Int
+        public let lsnStart: Int64
+        public let lsnEnd: Int64
+        public let lanes: [Int]
+        public let playUrl: String
+
+        public var mediaType: String {
+            if lanes.contains(0) && lanes.contains(10) { return "all" }
+            if lanes.contains(10) { return "video" }
+            return "audio"
+        }
+    }
+
+    public func listRecordings(
+        rootID: String,
+        status: String? = nil,
+        limit: Int? = nil,
+        completion: @escaping (Result<[MediaRecording], AnfDeviceError>) -> Void
+    ) {
+        session(service: "media") { [self] result in
+            switch result {
+            case .success(let sess):
+                var params: [String] = []
+                if let s = status { params.append("status=\(s)") }
+                if let l = limit { params.append("limit=\(l)") }
+                let query = params.isEmpty ? "" : "?\(params.joined(separator: "&"))"
+                let url = "\(sess.endpoint)/media/\(rootID)/recordings\(query)"
+                Self.get(url: url, token: sess.sessionToken) { res in
+                    switch res {
+                    case .success(let data):
+                        let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+                        let arr = parsed["recordings"] as? [[String: Any]] ?? []
+                        let recordings = arr.map { m in
+                            MediaRecording(
+                                recordingId: m["recording_id"] as? String ?? "",
+                                deviceId: m["device_id"] as? String ?? "",
+                                status: m["status"] as? String ?? "",
+                                startMs: m["start_ms"] as? Int64 ?? 0,
+                                endMs: m["end_ms"] as? Int64 ?? 0,
+                                durationMs: m["duration_ms"] as? Int64 ?? 0,
+                                entryCount: m["entry_count"] as? Int ?? 0,
+                                lsnStart: m["lsn_start"] as? Int64 ?? 0,
+                                lsnEnd: m["lsn_end"] as? Int64 ?? 0,
+                                lanes: m["lanes"] as? [Int] ?? [],
+                                playUrl: m["play_url"] as? String ?? ""
+                            )
+                        }
+                        completion(.success(recordings))
+                    case .failure(let err): completion(.failure(err))
+                    }
+                }
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    public struct RecordingEvent {
+        public let type: String
+        public let recording: MediaRecording
+    }
+
+    public class RecordingStream {
+        private var task: URLSessionDataTask?
+        private var buffer = ""
+        private var currentEvent = ""
+        private var currentData = ""
+        private let onEvent: (RecordingEvent) -> Void
+        private let onError: (Error) -> Void
+
+        init(url: URL, token: String, onEvent: @escaping (RecordingEvent) -> Void, onError: @escaping (Error) -> Void) {
+            self.onEvent = onEvent
+            self.onError = onError
+
+            var req = URLRequest(url: url)
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            req.setValue("text/event-stream", forHTTPHeaderField: "Accept")
+            req.timeoutInterval = .infinity
+
+            let config = URLSessionConfiguration.default
+            config.timeoutIntervalForRequest = .infinity
+            config.timeoutIntervalForResource = .infinity
+            let session = URLSession(configuration: config, delegate: SSEDelegate(stream: self), delegateQueue: nil)
+            task = session.dataTask(with: req)
+            task?.resume()
+        }
+
+        func stop() {
+            task?.cancel()
+            task = nil
+        }
+
+        fileprivate func processChunk(_ chunk: String) {
+            buffer += chunk
+            while let range = buffer.range(of: "\n") {
+                let line = String(buffer[buffer.startIndex..<range.lowerBound])
+                buffer = String(buffer[range.upperBound...])
+                processLine(line)
+            }
+        }
+
+        private func processLine(_ line: String) {
+            if line.hasPrefix("event:") {
+                currentEvent = line.replacingOccurrences(of: "event:", with: "").trimmingCharacters(in: .whitespaces)
+            } else if line.hasPrefix("data:") {
+                currentData += line.replacingOccurrences(of: "data:", with: "").trimmingCharacters(in: .whitespaces)
+            } else if line.isEmpty && !currentData.isEmpty {
+                if let data = currentData.data(using: .utf8),
+                   let m = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+                    let rec = MediaRecording(
+                        recordingId: m["recording_id"] as? String ?? "",
+                        deviceId: m["device_id"] as? String ?? "",
+                        status: m["status"] as? String ?? "",
+                        startMs: m["start_ms"] as? Int64 ?? 0,
+                        endMs: m["end_ms"] as? Int64 ?? 0,
+                        durationMs: m["duration_ms"] as? Int64 ?? 0,
+                        entryCount: m["entry_count"] as? Int ?? 0,
+                        lsnStart: m["lsn_start"] as? Int64 ?? 0,
+                        lsnEnd: m["lsn_end"] as? Int64 ?? 0,
+                        lanes: m["lanes"] as? [Int] ?? [],
+                        playUrl: ""
+                    )
+                    onEvent(RecordingEvent(type: currentEvent, recording: rec))
+                }
+                currentEvent = ""
+                currentData = ""
+            }
+        }
+
+        fileprivate func handleError(_ error: Error) {
+            onError(error)
+        }
+
+        private class SSEDelegate: NSObject, URLSessionDataDelegate {
+            weak var stream: RecordingStream?
+            init(stream: RecordingStream) { self.stream = stream }
+
+            func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
+                if let chunk = String(data: data, encoding: .utf8) {
+                    stream?.processChunk(chunk)
+                }
+            }
+
+            func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+                if let error = error, (error as NSError).code != NSURLErrorCancelled {
+                    stream?.handleError(error)
+                }
+            }
+        }
+    }
+
+    public func streamRecordings(
+        deviceId: String,
+        onEvent: @escaping (RecordingEvent) -> Void,
+        onError: @escaping (Error) -> Void
+    ) -> RecordingStream {
+        let urlStr = "\(Self.cleanURL(baseURL))/api/v1/services/media/recordings/stream?device=\(deviceId)"
+        return RecordingStream(url: URL(string: urlStr)!, token: token, onEvent: onEvent, onError: onError)
+    }
+
     // MARK: - Transcription
 
     public struct TranscribeResult {
@@ -322,7 +491,7 @@ public class AnfDevice {
         session(service: "media") { [self] result in
             switch result {
             case .success(let sess):
-                let url = "\(sess.endpoint)/v2/media/\(rootID)/transcripts?from=\(fromMs)&to=\(toMs)"
+                let url = "\(sess.endpoint)/media/\(rootID)/transcripts?from=\(fromMs)&to=\(toMs)"
                 Self.get(url: url, token: sess.sessionToken) { res in
                     switch res {
                     case .success(let data):
@@ -345,7 +514,7 @@ public class AnfDevice {
         session(service: "media") { result in
             switch result {
             case .success(let sess):
-                let url = "\(sess.endpoint)/v2/media/\(rootID)/hls/playlist.m3u8?from=\(fromMs)&to=\(toMs)&token=\(sess.sessionToken)"
+                let url = "\(sess.endpoint)/media/\(rootID)/hls/playlist.m3u8?from=\(fromMs)&to=\(toMs)&token=\(sess.sessionToken)"
                 completion(.success(url))
             case .failure(let err): completion(.failure(err))
             }
@@ -370,7 +539,7 @@ public class AnfDevice {
         session(service: "media") { [self] result in
             switch result {
             case .success(let sess):
-                let url = "\(sess.endpoint)/v2/media/\(rootID)/shares"
+                let url = "\(sess.endpoint)/media/\(rootID)/shares"
                 var body: [String: Any] = ["scope": scope, "expires_in": expiresIn]
                 if fromMs > 0 { body["from_ms"] = fromMs }
                 if toMs > 0 { body["to_ms"] = toMs }
@@ -410,7 +579,7 @@ public class AnfDevice {
         session(service: "media") { [self] result in
             switch result {
             case .success(let sess):
-                let url = "\(sess.endpoint)/v2/media/\(rootID)/export"
+                let url = "\(sess.endpoint)/media/\(rootID)/export"
                 let body: [String: Any] = ["from_ms": fromMs, "to_ms": toMs, "format": format]
                 Self.postAny(url: url, body: body, token: sess.sessionToken) { res in
                     switch res {
@@ -440,7 +609,7 @@ public class AnfDevice {
         session(service: "media") { [self] result in
             switch result {
             case .success(let sess):
-                let url = "\(sess.endpoint)/v2/media/\(rootID)/export/\(taskID)"
+                let url = "\(sess.endpoint)/media/\(rootID)/export/\(taskID)"
                 Self.get(url: url, token: sess.sessionToken) { res in
                     switch res {
                     case .success(let data):
