@@ -94,12 +94,13 @@ public class AnfDevice {
         baseURL: String,
         serial: String,
         bindId: String,
+        token: String,
         completion: @escaping (Result<AnfBindResult, AnfDeviceError>) -> Void
     ) {
         let url = cleanURL(baseURL) + "/api/v1/devices/bind"
         let body = ["serial": serial, "bind_id": bindId]
 
-        post(url: url, body: body, token: nil) { result in
+        post(url: url, body: body, token: token) { result in
             switch result {
             case .success(let data):
                 guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -126,12 +127,13 @@ public class AnfDevice {
     public static func unbind(
         baseURL: String,
         serial: String,
+        token: String,
         completion: @escaping (Result<Void, AnfDeviceError>) -> Void
     ) {
         let url = cleanURL(baseURL) + "/api/v1/devices/unbind"
         let body = ["serial": serial]
 
-        post(url: url, body: body, token: nil) { result in
+        post(url: url, body: body, token: token) { result in
             switch result {
             case .success: completion(.success(()))
             case .failure(let err): completion(.failure(err))
@@ -143,12 +145,13 @@ public class AnfDevice {
         baseURL: String,
         serial: String,
         recoveryKey: String,
+        token: String,
         completion: @escaping (Result<AnfRecoverResult, AnfDeviceError>) -> Void
     ) {
         let url = cleanURL(baseURL) + "/api/v1/devices/recover"
         let body = ["serial": serial, "recovery_key": recoveryKey]
 
-        post(url: url, body: body, token: nil) { result in
+        post(url: url, body: body, token: token) { result in
             switch result {
             case .success(let data):
                 guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],

@@ -69,28 +69,31 @@ class AnfDevice(
         fun bind(
             baseURL: String,
             serial: String,
-            bindId: String
+            bindId: String,
+            token: String
         ): BindResult {
             val body = mapOf("serial" to serial, "bind_id" to bindId)
-            val data = post(cleanURL(baseURL) + "/api/v1/devices/bind", body, null)
+            val data = post(cleanURL(baseURL) + "/api/v1/devices/bind", body, token)
             return Gson().fromJson(data, BindResult::class.java)
         }
 
         fun unbind(
             baseURL: String,
-            serial: String
+            serial: String,
+            token: String
         ) {
             val body = mapOf("serial" to serial)
-            post(cleanURL(baseURL) + "/api/v1/devices/unbind", body, null)
+            post(cleanURL(baseURL) + "/api/v1/devices/unbind", body, token)
         }
 
         fun recover(
             baseURL: String,
             serial: String,
-            recoveryKey: String
+            recoveryKey: String,
+            token: String
         ): RecoverResult {
             val body = mapOf("serial" to serial, "recovery_key" to recoveryKey)
-            val data = post(cleanURL(baseURL) + "/api/v1/devices/recover", body, null)
+            val data = post(cleanURL(baseURL) + "/api/v1/devices/recover", body, token)
             return Gson().fromJson(data, RecoverResult::class.java)
         }
 
