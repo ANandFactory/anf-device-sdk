@@ -1,12 +1,19 @@
 import Foundation
 
 public struct AnfActivateResult {
-    public let deviceToken: String
-    public let recoveryKey: String
+    public let status: String
     public let deviceId: String
     public let serial: String
     public let productId: String
+}
+
+public struct AnfBindResult {
     public let status: String
+    public let deviceToken: String
+    public let recoveryKey: String
+    public let bindId: String
+    public let deviceId: String
+    public let serial: String
 }
 
 public struct AnfRecoverResult {
@@ -65,6 +72,36 @@ public class AnfDevice {
         post(url: url, body: body, token: nil) { result in
             switch result {
             case .success(let data):
+                guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                    completion(.failure(.parseError("Invalid activate response")))
+                    return
+                }
+                let dev = json["device"] as? [String: Any] ?? [:]
+                let result = AnfActivateResult(
+                    status: json["status"] as? String ?? dev["status"] as? String ?? "",
+                    deviceId: dev["id"] as? String ?? "",
+                    serial: dev["serial"] as? String ?? serial,
+                    productId: dev["product_id"] as? String ?? ""
+                )
+                completion(.success(result))
+            case .failure(let err):
+                completion(.failure(err))
+            }
+        }
+    }
+
+    public static func bind(
+        baseURL: String,
+        serial: String,
+        bindId: String,
+        completion: @escaping (Result<AnfBindResult, AnfDeviceError>) -> Void
+    ) {
+        let url = cleanURL(baseURL) + "/api/v1/devices/bind"
+        let body = ["serial": serial, "bind_id": bindId]
+
+        post(url: url, body: body, token: nil) { result in
+            switch result {
+            case .success(let data):
                 guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                       let deviceToken = json["device_token"] as? String,
                       let recoveryKey = json["recovery_key"] as? String else {
@@ -72,17 +109,32 @@ public class AnfDevice {
                     return
                 }
                 let dev = json["device"] as? [String: Any] ?? [:]
-                let result = AnfActivateResult(
+                completion(.success(AnfBindResult(
+                    status: json["status"] as? String ?? "",
                     deviceToken: deviceToken,
                     recoveryKey: recoveryKey,
+                    bindId: json["bind_id"] as? String ?? bindId,
                     deviceId: dev["id"] as? String ?? "",
-                    serial: dev["serial"] as? String ?? serial,
-                    productId: dev["product_id"] as? String ?? "",
-                    status: dev["status"] as? String ?? ""
-                )
-                completion(.success(result))
+                    serial: dev["serial"] as? String ?? serial
+                )))
             case .failure(let err):
                 completion(.failure(err))
+            }
+        }
+    }
+
+    public static func unbind(
+        baseURL: String,
+        serial: String,
+        completion: @escaping (Result<Void, AnfDeviceError>) -> Void
+    ) {
+        let url = cleanURL(baseURL) + "/api/v1/devices/unbind"
+        let body = ["serial": serial]
+
+        post(url: url, body: body, token: nil) { result in
+            switch result {
+            case .success: completion(.success(()))
+            case .failure(let err): completion(.failure(err))
             }
         }
     }

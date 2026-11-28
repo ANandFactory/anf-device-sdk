@@ -6,8 +6,15 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 data class ActivateResult(
+    val status: String,
+    val device: DeviceInfo
+)
+
+data class BindResult(
+    val status: String,
     @SerializedName("device_token") val deviceToken: String,
     @SerializedName("recovery_key") val recoveryKey: String,
+    @SerializedName("bind_id") val bindId: String,
     val device: DeviceInfo
 )
 
@@ -57,6 +64,24 @@ class AnfDevice(
 
             val data = post(cleanURL(baseURL) + "/api/v1/devices/activate", body, null)
             return Gson().fromJson(data, ActivateResult::class.java)
+        }
+
+        fun bind(
+            baseURL: String,
+            serial: String,
+            bindId: String
+        ): BindResult {
+            val body = mapOf("serial" to serial, "bind_id" to bindId)
+            val data = post(cleanURL(baseURL) + "/api/v1/devices/bind", body, null)
+            return Gson().fromJson(data, BindResult::class.java)
+        }
+
+        fun unbind(
+            baseURL: String,
+            serial: String
+        ) {
+            val body = mapOf("serial" to serial)
+            post(cleanURL(baseURL) + "/api/v1/devices/unbind", body, null)
         }
 
         fun recover(
