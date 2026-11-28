@@ -162,6 +162,96 @@ public class AnfDevice {
         }
     }
 
+    // MARK: - Devices
+
+    public struct DeviceRoot {
+        public let id: String
+        public let rootId: String
+        public let highWatermark: Int64
+    }
+
+    public func listDevices(
+        completion: @escaping (Result<[DeviceRoot], AnfDeviceError>) -> Void
+    ) {
+        session(service: "media") { [self] result in
+            switch result {
+            case .success(let sess):
+                Self.get(url: "\(sess.endpoint)/v2/devices", token: sess.sessionToken) { res in
+                    switch res {
+                    case .success(let data):
+                        let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+                        let devices = arr.map { m in
+                            DeviceRoot(
+                                id: m["id"] as? String ?? "",
+                                rootId: m["root_id"] as? String ?? "",
+                                highWatermark: m["high_watermark"] as? Int64 ?? 0
+                            )
+                        }
+                        completion(.success(devices))
+                    case .failure(let err): completion(.failure(err))
+                    }
+                }
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    // MARK: - Media Entries
+
+    public struct MediaEntry {
+        public let lsn: Int64
+        public let mediaType: String
+        public let codec: String
+        public let durationMs: Int64
+        public let startTs: Int64
+        public let endTs: Int64
+        public let byteSize: Int64
+    }
+
+    public func listEntries(
+        rootID: String,
+        fromMs: Int64? = nil,
+        toMs: Int64? = nil,
+        limit: Int? = nil,
+        afterLsn: Int64? = nil,
+        lanes: String? = nil,
+        completion: @escaping (Result<[MediaEntry], AnfDeviceError>) -> Void
+    ) {
+        session(service: "media") { [self] result in
+            switch result {
+            case .success(let sess):
+                var params: [String] = []
+                if let f = fromMs { params.append("from=\(f)") }
+                if let t = toMs { params.append("to=\(t)") }
+                if let l = limit { params.append("limit=\(l)") }
+                if let a = afterLsn { params.append("after_lsn=\(a)") }
+                if let ln = lanes { params.append("lanes=\(ln)") }
+                let query = params.isEmpty ? "" : "?" + params.joined(separator: "&")
+                let url = "\(sess.endpoint)/v2/media/\(rootID)/entries\(query)"
+                Self.get(url: url, token: sess.sessionToken) { res in
+                    switch res {
+                    case .success(let data):
+                        let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+                        let entries = arr.map { m in
+                            MediaEntry(
+                                lsn: m["lsn"] as? Int64 ?? 0,
+                                mediaType: m["media_type"] as? String ?? "",
+                                codec: m["codec"] as? String ?? "",
+                                durationMs: m["duration_ms"] as? Int64 ?? 0,
+                                startTs: m["start_ts"] as? Int64 ?? 0,
+                                endTs: m["end_ts"] as? Int64 ?? 0,
+                                byteSize: m["byte_size"] as? Int64 ?? 0
+                            )
+                        }
+                        completion(.success(entries))
+                    case .failure(let err): completion(.failure(err))
+                    }
+                }
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
     // MARK: - Transcription
 
     public struct TranscribeResult {

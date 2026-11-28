@@ -113,6 +113,73 @@ class AnfDevice(
         return Pair(ws, sess.sessionToken)
     }
 
+    // --- Devices ---
+
+    data class DeviceRoot(
+        val id: String = "",
+        @SerializedName("root_id") val rootId: String = "",
+        @SerializedName("high_watermark") val highWatermark: Long = 0
+    )
+
+    fun listDevices(): List<DeviceRoot> {
+        val sess = session("media")
+        val data = get("${sess.endpoint}/v2/devices", sess.sessionToken)
+        @Suppress("UNCHECKED_CAST")
+        val list = gson.fromJson(data, List::class.java) as? List<Map<String, Any>> ?: emptyList()
+        return list.map { m ->
+            DeviceRoot(
+                id = m["id"]?.toString() ?: "",
+                rootId = m["root_id"]?.toString() ?: "",
+                highWatermark = (m["high_watermark"] as? Number)?.toLong() ?: 0
+            )
+        }
+    }
+
+    // --- Media Entries ---
+
+    data class MediaEntry(
+        val lsn: Long = 0,
+        @SerializedName("media_type") val mediaType: String = "",
+        val codec: String = "",
+        @SerializedName("duration_ms") val durationMs: Long = 0,
+        @SerializedName("start_ts") val startTs: Long = 0,
+        @SerializedName("end_ts") val endTs: Long = 0,
+        @SerializedName("byte_size") val byteSize: Long = 0
+    )
+
+    fun listEntries(
+        rootID: String,
+        fromMs: Long? = null,
+        toMs: Long? = null,
+        limit: Int? = null,
+        afterLsn: Long? = null,
+        lanes: String? = null
+    ): List<MediaEntry> {
+        val sess = session("media")
+        val params = mutableListOf<String>()
+        fromMs?.let { params.add("from=$it") }
+        toMs?.let { params.add("to=$it") }
+        limit?.let { params.add("limit=$it") }
+        afterLsn?.let { params.add("after_lsn=$it") }
+        lanes?.let { params.add("lanes=$it") }
+        val query = if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
+        val url = "${sess.endpoint}/v2/media/$rootID/entries$query"
+        val data = get(url, sess.sessionToken)
+        @Suppress("UNCHECKED_CAST")
+        val list = gson.fromJson(data, List::class.java) as? List<Map<String, Any>> ?: emptyList()
+        return list.map { m ->
+            MediaEntry(
+                lsn = (m["lsn"] as? Number)?.toLong() ?: 0,
+                mediaType = m["media_type"]?.toString() ?: "",
+                codec = m["codec"]?.toString() ?: "",
+                durationMs = (m["duration_ms"] as? Number)?.toLong() ?: 0,
+                startTs = (m["start_ts"] as? Number)?.toLong() ?: 0,
+                endTs = (m["end_ts"] as? Number)?.toLong() ?: 0,
+                byteSize = (m["byte_size"] as? Number)?.toLong() ?: 0
+            )
+        }
+    }
+
     // --- Transcripts ---
 
     fun transcripts(rootID: String, fromMs: Long, toMs: Long): List<Map<String, Any>> {
