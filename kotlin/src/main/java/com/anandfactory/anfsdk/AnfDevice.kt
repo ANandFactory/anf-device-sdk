@@ -1,4 +1,4 @@
-package com.basedhardware.anfsdk
+package com.anandfactory.anfsdk
 
 import com.google.gson.Gson
 import com.google.gson.annotations.SerializedName
