@@ -8,9 +8,14 @@ public enum AnfMediaType: UInt8 {
 
 public enum AnfCodec: UInt8 {
     case opus = 0
-    case pcm8 = 1
+    case opusFS320 = 1
     case pcm16 = 2
-    case mulaw = 10
+    case pcm8 = 3
+    case mulaw16 = 4
+    case aac = 5
+    case lc3 = 6
+    case h264 = 16
+    case h265 = 17
     case mjpeg = 18
 }
 
