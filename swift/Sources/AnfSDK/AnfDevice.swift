@@ -287,7 +287,8 @@ public class AnfDevice {
                 Self.get(url: url, token: sess.sessionToken) { res in
                     switch res {
                     case .success(let data):
-                        let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+                        let envelope = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+                        let arr = envelope["entries"] as? [[String: Any]] ?? []
                         let entries = arr.map { m in
                             MediaEntry(
                                 lsn: m["lsn"] as? Int64 ?? 0,
@@ -495,7 +496,8 @@ public class AnfDevice {
                 Self.get(url: url, token: sess.sessionToken) { res in
                     switch res {
                     case .success(let data):
-                        let arr = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] ?? []
+                        let envelope = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
+                        let arr = envelope["transcripts"] as? [[String: Any]] ?? []
                         completion(.success(arr))
                     case .failure(let err): completion(.failure(err))
                     }

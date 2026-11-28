@@ -198,7 +198,9 @@ class AnfDevice(
         val url = "${sess.endpoint}/media/$rootID/entries$query"
         val data = get(url, sess.sessionToken)
         @Suppress("UNCHECKED_CAST")
-        val list = gson.fromJson(data, List::class.java) as? List<Map<String, Any>> ?: emptyList()
+        val parsed = gson.fromJson(data, Map::class.java) as? Map<String, Any> ?: emptyMap()
+        @Suppress("UNCHECKED_CAST")
+        val list = parsed["entries"] as? List<Map<String, Any>> ?: emptyList()
         return list.map { m ->
             MediaEntry(
                 lsn = (m["lsn"] as? Number)?.toLong() ?: 0,
@@ -342,7 +344,9 @@ class AnfDevice(
         val url = "${sess.endpoint}/media/$rootID/transcripts?from=$fromMs&to=$toMs"
         val data = get(url, sess.sessionToken)
         @Suppress("UNCHECKED_CAST")
-        return gson.fromJson(data, List::class.java) as? List<Map<String, Any>> ?: emptyList()
+        val parsed = gson.fromJson(data, Map::class.java) as? Map<String, Any> ?: emptyMap()
+        @Suppress("UNCHECKED_CAST")
+        return parsed["transcripts"] as? List<Map<String, Any>> ?: emptyList()
     }
 
     // --- Playback ---
