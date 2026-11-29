@@ -231,7 +231,7 @@ public class AnfDevice {
         session(service: "media") { [self] result in
             switch result {
             case .success(let sess):
-                Self.get(url: "\(sess.endpoint)/devices", token: sess.sessionToken) { res in
+                Self.get(url: "\(Self.cleanURL(baseURL))/api/v1/services/vault/devices", token: sess.sessionToken) { res in
                     switch res {
                     case .success(let data):
                         let parsed = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] ?? [:]
@@ -276,14 +276,14 @@ public class AnfDevice {
         session(service: "media") { [self] result in
             switch result {
             case .success(let sess):
-                var params: [String] = []
+                var params: [String] = ["root_id=\(rootID)"]
                 if let f = fromMs { params.append("from=\(f)") }
                 if let t = toMs { params.append("to=\(t)") }
                 if let l = limit { params.append("limit=\(l)") }
                 if let a = afterLsn { params.append("after_lsn=\(a)") }
                 if let ln = lanes { params.append("lanes=\(ln)") }
-                let query = params.isEmpty ? "" : "?" + params.joined(separator: "&")
-                let url = "\(sess.endpoint)/media/\(rootID)/entries\(query)"
+                let query = "?" + params.joined(separator: "&")
+                let url = "\(Self.cleanURL(baseURL))/api/v1/services/vault/entries\(query)"
                 Self.get(url: url, token: sess.sessionToken) { res in
                     switch res {
                     case .success(let data):
@@ -340,11 +340,11 @@ public class AnfDevice {
         session(service: "media") { [self] result in
             switch result {
             case .success(let sess):
-                var params: [String] = []
+                var params: [String] = ["root_id=\(rootID)"]
                 if let s = status { params.append("status=\(s)") }
                 if let l = limit { params.append("limit=\(l)") }
-                let query = params.isEmpty ? "" : "?\(params.joined(separator: "&"))"
-                let url = "\(sess.endpoint)/media/\(rootID)/recordings\(query)"
+                let query = "?" + params.joined(separator: "&")
+                let url = "\(Self.cleanURL(baseURL))/api/v1/services/media/recordings\(query)"
                 Self.get(url: url, token: sess.sessionToken) { res in
                     switch res {
                     case .success(let data):
@@ -492,7 +492,7 @@ public class AnfDevice {
         session(service: "media") { [self] result in
             switch result {
             case .success(let sess):
-                let url = "\(sess.endpoint)/media/\(rootID)/transcripts?from=\(fromMs)&to=\(toMs)"
+                let url = "\(Self.cleanURL(baseURL))/api/v1/services/media/transcripts?root_id=\(rootID)&from=\(fromMs)&to=\(toMs)"
                 Self.get(url: url, token: sess.sessionToken) { res in
                     switch res {
                     case .success(let data):
@@ -513,10 +513,10 @@ public class AnfDevice {
         rootID: String, fromMs: Int64, toMs: Int64,
         completion: @escaping (Result<String, AnfDeviceError>) -> Void
     ) {
-        session(service: "media") { result in
+        session(service: "media") { [self] result in
             switch result {
             case .success(let sess):
-                let url = "\(sess.endpoint)/media/\(rootID)/hls/playlist.m3u8?from=\(fromMs)&to=\(toMs)&token=\(sess.sessionToken)"
+                let url = "\(Self.cleanURL(baseURL))/api/v1/services/media/hls/playlist?root_id=\(rootID)&from=\(fromMs)&to=\(toMs)&token=\(sess.sessionToken)"
                 completion(.success(url))
             case .failure(let err): completion(.failure(err))
             }
@@ -541,7 +541,7 @@ public class AnfDevice {
         session(service: "media") { [self] result in
             switch result {
             case .success(let sess):
-                let url = "\(sess.endpoint)/media/\(rootID)/shares"
+                let url = "\(Self.cleanURL(baseURL))/api/v1/services/vault/shares?root_id=\(rootID)"
                 var body: [String: Any] = ["scope": scope, "expires_in": expiresIn]
                 if fromMs > 0 { body["from_ms"] = fromMs }
                 if toMs > 0 { body["to_ms"] = toMs }
@@ -565,73 +565,6 @@ public class AnfDevice {
         }
     }
 
-    // MARK: - Export
-
-    public struct ExportTask {
-        public let id: String
-        public let status: String
-        public let downloadURL: String
-        public let error: String
-    }
-
-    public func exportCreate(
-        rootID: String, fromMs: Int64, toMs: Int64, format: String = "wav",
-        completion: @escaping (Result<ExportTask, AnfDeviceError>) -> Void
-    ) {
-        session(service: "media") { [self] result in
-            switch result {
-            case .success(let sess):
-                let url = "\(sess.endpoint)/media/\(rootID)/export"
-                let body: [String: Any] = ["from_ms": fromMs, "to_ms": toMs, "format": format]
-                Self.postAny(url: url, body: body, token: sess.sessionToken) { res in
-                    switch res {
-                    case .success(let data):
-                        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                            completion(.failure(.parseError("Invalid export response")))
-                            return
-                        }
-                        completion(.success(ExportTask(
-                            id: json["id"] as? String ?? "",
-                            status: json["status"] as? String ?? "",
-                            downloadURL: json["download_url"] as? String ?? "",
-                            error: json["error"] as? String ?? ""
-                        )))
-                    case .failure(let err): completion(.failure(err))
-                    }
-                }
-            case .failure(let err): completion(.failure(err))
-            }
-        }
-    }
-
-    public func exportStatus(
-        rootID: String, taskID: String,
-        completion: @escaping (Result<ExportTask, AnfDeviceError>) -> Void
-    ) {
-        session(service: "media") { [self] result in
-            switch result {
-            case .success(let sess):
-                let url = "\(sess.endpoint)/media/\(rootID)/export/\(taskID)"
-                Self.get(url: url, token: sess.sessionToken) { res in
-                    switch res {
-                    case .success(let data):
-                        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-                            completion(.failure(.parseError("Invalid export status")))
-                            return
-                        }
-                        completion(.success(ExportTask(
-                            id: json["id"] as? String ?? "",
-                            status: json["status"] as? String ?? "",
-                            downloadURL: json["download_url"] as? String ?? "",
-                            error: json["error"] as? String ?? ""
-                        )))
-                    case .failure(let err): completion(.failure(err))
-                    }
-                }
-            case .failure(let err): completion(.failure(err))
-            }
-        }
-    }
 
     // MARK: - Firmware OTA
 

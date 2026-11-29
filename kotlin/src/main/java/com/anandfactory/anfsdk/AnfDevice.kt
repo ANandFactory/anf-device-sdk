@@ -153,7 +153,7 @@ class AnfDevice(
 
     fun listDevices(): List<DeviceRoot> {
         val sess = session("media")
-        val data = get("${sess.endpoint}/devices", sess.sessionToken)
+        val data = get("${cleanURL(baseURL)}/api/v1/services/vault/devices", sess.sessionToken)
         @Suppress("UNCHECKED_CAST")
         val parsed = gson.fromJson(data, Map::class.java) as? Map<String, Any> ?: emptyMap()
         @Suppress("UNCHECKED_CAST")
@@ -188,14 +188,14 @@ class AnfDevice(
         lanes: String? = null
     ): List<MediaEntry> {
         val sess = session("media")
-        val params = mutableListOf<String>()
+        val params = mutableListOf("root_id=$rootID")
         fromMs?.let { params.add("from=$it") }
         toMs?.let { params.add("to=$it") }
         limit?.let { params.add("limit=$it") }
         afterLsn?.let { params.add("after_lsn=$it") }
         lanes?.let { params.add("lanes=$it") }
-        val query = if (params.isNotEmpty()) "?" + params.joinToString("&") else ""
-        val url = "${sess.endpoint}/media/$rootID/entries$query"
+        val query = "?" + params.joinToString("&")
+        val url = "${cleanURL(baseURL)}/api/v1/services/vault/entries$query"
         val data = get(url, sess.sessionToken)
         @Suppress("UNCHECKED_CAST")
         val parsed = gson.fromJson(data, Map::class.java) as? Map<String, Any> ?: emptyMap()
@@ -242,11 +242,11 @@ class AnfDevice(
         limit: Int? = null
     ): List<MediaRecording> {
         val sess = session("media")
-        val params = mutableListOf<String>()
+        val params = mutableListOf("root_id=$rootID")
         status?.let { params.add("status=$it") }
         limit?.let { params.add("limit=$it") }
-        val query = if (params.isNotEmpty()) "?${params.joinToString("&")}" else ""
-        val url = "${sess.endpoint}/media/$rootID/recordings$query"
+        val query = "?" + params.joinToString("&")
+        val url = "${cleanURL(baseURL)}/api/v1/services/media/recordings$query"
         val data = get(url, sess.sessionToken)
         @Suppress("UNCHECKED_CAST")
         val parsed = gson.fromJson(data, Map::class.java) as? Map<String, Any> ?: emptyMap()
@@ -341,7 +341,7 @@ class AnfDevice(
 
     fun transcripts(rootID: String, fromMs: Long, toMs: Long): List<Map<String, Any>> {
         val sess = session("media")
-        val url = "${sess.endpoint}/media/$rootID/transcripts?from=$fromMs&to=$toMs"
+        val url = "${cleanURL(baseURL)}/api/v1/services/media/transcripts?root_id=$rootID&from=$fromMs&to=$toMs"
         val data = get(url, sess.sessionToken)
         @Suppress("UNCHECKED_CAST")
         val parsed = gson.fromJson(data, Map::class.java) as? Map<String, Any> ?: emptyMap()
@@ -353,7 +353,7 @@ class AnfDevice(
 
     fun hlsPlaylistURL(rootID: String, fromMs: Long, toMs: Long): String {
         val sess = session("media")
-        return "${sess.endpoint}/media/$rootID/hls/playlist.m3u8?from=$fromMs&to=$toMs&token=${sess.sessionToken}"
+        return "${cleanURL(baseURL)}/api/v1/services/media/hls/playlist?root_id=$rootID&from=$fromMs&to=$toMs&token=${sess.sessionToken}"
     }
 
     // --- Share ---
@@ -363,31 +363,10 @@ class AnfDevice(
 
     fun createShare(rootID: String, scope: String = "full", expiresIn: Int = 86400): ShareResult {
         val sess = session("media")
-        val url = "${sess.endpoint}/media/$rootID/shares"
+        val url = "${cleanURL(baseURL)}/api/v1/services/vault/shares?root_id=$rootID"
         val body = mapOf("scope" to scope, "expires_in" to expiresIn.toString())
         val data = postAuth(url, body, sess.sessionToken)
         return gson.fromJson(data, ShareResult::class.java)
-    }
-
-    // --- Export ---
-
-    data class ExportTask(val id: String, val status: String,
-                          @SerializedName("download_url") val downloadURL: String = "",
-                          val error: String = "")
-
-    fun exportCreate(rootID: String, fromMs: Long, toMs: Long, format: String = "wav"): ExportTask {
-        val sess = session("media")
-        val url = "${sess.endpoint}/media/$rootID/export"
-        val body = mapOf("from_ms" to fromMs.toString(), "to_ms" to toMs.toString(), "format" to format)
-        val data = postAuth(url, body, sess.sessionToken)
-        return gson.fromJson(data, ExportTask::class.java)
-    }
-
-    fun exportStatus(rootID: String, taskID: String): ExportTask {
-        val sess = session("media")
-        val url = "${sess.endpoint}/media/$rootID/export/$taskID"
-        val data = get(url, sess.sessionToken)
-        return gson.fromJson(data, ExportTask::class.java)
     }
 
     // --- Firmware OTA ---
