@@ -1,37 +1,34 @@
 import Foundation
 import Network
 
-public final class RelayServer {
+final class RelayServer {
 
-    public static let defaultPort: UInt16 = 10401
+    static let defaultPort: UInt16 = 10401
 
     private let store: FrameStore
     private let port: UInt16
-    private let queue = DispatchQueue(label: "com.anandfactory.anfsdk.relayserver")
+    private let queue = DispatchQueue(label: "com.basedhardware.omiglass.relayserver")
     private var listener: NWListener?
     private var deviceConn: NWConnection?
 
-    public private(set) var deviceRootId: String?
-    public var isDeviceConnected: Bool { deviceConn?.state == .ready }
+    private(set) var deviceRootId: String?
+    var isDeviceConnected: Bool { deviceConn?.state == .ready }
 
     private var pendingAcks: [Int64] = []
     private var lastAckTime: TimeInterval = 0
     private var _framesReceived: Int64 = 0
-    public var totalFramesReceived: Int64 { _framesReceived }
+    var totalFramesReceived: Int64 { _framesReceived }
 
-    private static let ackBatchSize = 100
-    private static let ackIntervalSec: TimeInterval = 2.0
+    var onDeviceConnected: ((String) -> Void)?
+    var onDeviceDisconnected: (() -> Void)?
+    var onFrameReceived: (() -> Void)?
 
-    public var onDeviceConnected: ((String) -> Void)?
-    public var onDeviceDisconnected: (() -> Void)?
-    public var onFrameReceived: (() -> Void)?
-
-    public init(store: FrameStore, port: UInt16 = defaultPort) {
+    init(store: FrameStore, port: UInt16 = defaultPort) {
         self.store = store
         self.port = port
     }
 
-    public func start() throws {
+    func start() throws {
         let params = NWParameters.tcp
         let ws = NWProtocolWebSocket.Options()
         params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
@@ -40,9 +37,7 @@ public final class RelayServer {
         let l = try NWListener(using: params, on: nwPort)
 
         l.stateUpdateHandler = { [weak self] state in
-            if case .failed = state {
-                self?.listener = nil
-            }
+            if case .failed = state { self?.listener = nil }
         }
 
         l.newConnectionHandler = { [weak self] conn in
@@ -53,7 +48,7 @@ public final class RelayServer {
         listener = l
     }
 
-    public func stop() {
+    func stop() {
         flushPendingAcks()
         deviceConn?.cancel()
         deviceConn = nil
@@ -62,7 +57,7 @@ public final class RelayServer {
         deviceRootId = nil
     }
 
-    // MARK: - Connection handling
+    // MARK: - Connection
 
     private func handleNewConnection(_ conn: NWConnection) {
         if let existing = deviceConn, existing.state == .ready {
@@ -71,16 +66,10 @@ public final class RelayServer {
         }
 
         deviceConn = conn
-
         conn.stateUpdateHandler = { [weak self] state in
-            switch state {
-            case .failed, .cancelled:
-                self?.handleDisconnect()
-            default:
-                break
-            }
+            if case .failed = state { self?.handleDisconnect() }
+            if case .cancelled = state { self?.handleDisconnect() }
         }
-
         conn.start(queue: queue)
         receiveMessage(conn)
     }
@@ -114,37 +103,34 @@ public final class RelayServer {
         guard conn === deviceConn,
               let json = String(data: data, encoding: .utf8),
               json.contains("\"root_id\"") else { return }
-
         handleHello(conn, json: json)
     }
 
     private func handleBinaryMessage(_ conn: NWConnection, data: Data) {
-        guard conn === deviceConn else { return }
-
-        guard let decoded = AnfFrame.decode(data) else { return }
+        guard conn === deviceConn, let frame = AnfFrameCodec.decode(data) else { return }
         guard let rootId = deviceRootId else { return }
 
         store.insertFrame(
             rootId: rootId,
-            deviceSeq: Int64(bitPattern: decoded.header.chunkSeq),
-            mediaType: decoded.header.mediaType.rawValue,
-            codec: decoded.header.codec.rawValue,
-            sampleRate: Int32(decoded.header.sampleRate),
-            channels: decoded.header.channels,
-            durationMs: Int32(decoded.header.durationMs),
-            rootAt: decoded.header.rootAt,
-            liveOrdinal: Int64(decoded.header.liveOrdinal),
-            flags: decoded.header.flags,
-            geoLat: 0,
-            geoLng: 0,
-            payload: decoded.payload
+            deviceSeq: Int64(bitPattern: frame.chunkSeq),
+            mediaType: frame.mediaType,
+            codec: frame.codec,
+            sampleRate: Int32(frame.sampleRate),
+            channels: frame.channels,
+            durationMs: Int32(frame.durationMs),
+            rootAt: frame.rootAt,
+            liveOrdinal: Int64(frame.liveOrdinal),
+            flags: frame.flags,
+            geoLat: frame.geoLat,
+            geoLng: frame.geoLng,
+            payload: frame.payload
         )
 
         _framesReceived += 1
 
-        pendingAcks.append(Int64(bitPattern: decoded.header.chunkSeq))
+        pendingAcks.append(Int64(bitPattern: frame.chunkSeq))
         let now = Date().timeIntervalSince1970
-        if pendingAcks.count >= Self.ackBatchSize || now - lastAckTime >= Self.ackIntervalSec {
+        if pendingAcks.count >= 100 || now - lastAckTime >= 2.0 {
             sendDurableAck(conn, seqs: pendingAcks)
             pendingAcks.removeAll()
             lastAckTime = now
@@ -168,15 +154,14 @@ public final class RelayServer {
     private func sendDurableAck(_ conn: NWConnection, seqs: [Int64]) {
         guard !seqs.isEmpty, conn.state == .ready else { return }
         let seqStr = seqs.map { String($0) }.joined(separator: ",")
-        let msg = #"{"type":"durable_ack","safe":[\#(seqStr)]}"#
-        sendText(conn, text: msg)
+        sendText(conn, text: #"{"type":"durable_ack","safe":[\#(seqStr)]}"#)
     }
 
     private func sendText(_ conn: NWConnection, text: String) {
         guard let data = text.data(using: .utf8) else { return }
         let meta = NWProtocolWebSocket.Metadata(opcode: .text)
-        let context = NWConnection.ContentContext(identifier: "text", metadata: [meta])
-        conn.send(content: data, contentContext: context, completion: .idempotent)
+        let ctx = NWConnection.ContentContext(identifier: "text", metadata: [meta])
+        conn.send(content: data, contentContext: ctx, completion: .idempotent)
     }
 
     private func flushPendingAcks() {
@@ -184,8 +169,6 @@ public final class RelayServer {
         sendDurableAck(conn, seqs: pendingAcks)
         pendingAcks.removeAll()
     }
-
-    // MARK: - JSON helpers
 
     private func extractJsonString(_ json: String, key: String) -> String? {
         guard let range = json.range(of: "\"\(key)\"\\s*:\\s*\"([^\"]*)\"", options: .regularExpression) else { return nil }

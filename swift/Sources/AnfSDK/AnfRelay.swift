@@ -1,24 +1,21 @@
 import Foundation
 
-public enum RelayState: String, Sendable {
+enum RelayState: String {
     case idle, starting, serverListening, deviceConnected, uploading, error
 }
 
-public struct RelayStats: Sendable {
-    public let state: RelayState
-    public let deviceRootId: String?
-    public let framesReceived: Int64
-    public let framesUploaded: Int64
-    public let framesPending: Int
-    public let uploaderState: UploaderState
+struct RelayStats {
+    let state: RelayState
+    let deviceRootId: String?
+    let framesReceived: Int64
+    let framesUploaded: Int64
+    let framesPending: Int
+    let uploaderState: UploaderState
 
-    public init(
-        state: RelayState = .idle,
-        deviceRootId: String? = nil,
-        framesReceived: Int64 = 0,
-        framesUploaded: Int64 = 0,
-        framesPending: Int = 0,
-        uploaderState: UploaderState = .idle
+    init(
+        state: RelayState = .idle, deviceRootId: String? = nil,
+        framesReceived: Int64 = 0, framesUploaded: Int64 = 0,
+        framesPending: Int = 0, uploaderState: UploaderState = .idle
     ) {
         self.state = state
         self.deviceRootId = deviceRootId
@@ -29,24 +26,24 @@ public struct RelayStats: Sendable {
     }
 }
 
-public final class AnfRelay {
+final class AnfRelay {
 
     private let device: AnfDevice
     private let port: UInt16
 
-    public private(set) var state: RelayState = .idle
-    public var onStateChange: ((RelayStats) -> Void)?
+    private(set) var state: RelayState = .idle
+    var onStateChange: ((RelayStats) -> Void)?
 
     private var store: FrameStore?
     private var server: RelayServer?
     private var uploader: RelayUploader?
 
-    public init(device: AnfDevice, port: UInt16 = RelayServer.defaultPort) {
+    init(device: AnfDevice, port: UInt16 = RelayServer.defaultPort) {
         self.device = device
         self.port = port
     }
 
-    public func start() {
+    func start() {
         guard state == .idle else { return }
 
         state = .starting
@@ -88,7 +85,7 @@ public final class AnfRelay {
         }
     }
 
-    public func stop() {
+    func stop() {
         uploader?.stop()
         uploader = nil
         server?.stop()
@@ -99,7 +96,7 @@ public final class AnfRelay {
         emitStats()
     }
 
-    public func stats() -> RelayStats {
+    func stats() -> RelayStats {
         RelayStats(
             state: state,
             deviceRootId: server?.deviceRootId,
@@ -117,9 +114,7 @@ public final class AnfRelay {
         let ul = RelayUploader(store: frameStore, device: device, rootId: rootId)
         ul.onStateChange = { [weak self] uploaderState in
             guard let self = self else { return }
-            if uploaderState == .streaming {
-                self.state = .uploading
-            }
+            if uploaderState == .streaming { self.state = .uploading }
             self.emitStats()
         }
         uploader = ul

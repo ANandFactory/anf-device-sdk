@@ -1,38 +1,37 @@
 import Foundation
 import SQLite3
 
-public struct StoredFrame {
-    public let seq: Int64
-    public let rootId: String
-    public let receivedAt: Int64
-    public let mediaType: UInt8
-    public let codec: UInt8
-    public let sampleRate: Int32
-    public let channels: UInt8
-    public let durationMs: Int32
-    public let rootAt: Int64
-    public let liveOrdinal: Int64
-    public let flags: UInt8
-    public let geoLat: Float
-    public let geoLng: Float
-    public let payload: Data
-    public let uploaded: Int32
+struct StoredFrame {
+    let seq: Int64
+    let rootId: String
+    let receivedAt: Int64
+    let mediaType: UInt8
+    let codec: UInt8
+    let sampleRate: Int32
+    let channels: UInt8
+    let durationMs: Int32
+    let rootAt: Int64
+    let liveOrdinal: Int64
+    let flags: UInt8
+    let geoLat: Float
+    let geoLng: Float
+    let payload: Data
+    let uploaded: Int32
 }
 
-public final class FrameStore {
+final class FrameStore {
 
     private var db: OpaquePointer?
-    private let queue = DispatchQueue(label: "com.anandfactory.anfsdk.framestore")
+    private let queue = DispatchQueue(label: "com.basedhardware.omiglass.framestore")
 
-    public init() {
+    init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let path = docs.appendingPathComponent("anf_relay.db").path
 
         guard sqlite3_open(path, &db) == SQLITE_OK else { return }
-
         sqlite3_exec(db, "PRAGMA journal_mode=WAL", nil, nil, nil)
 
-        let createSQL = """
+        let sql = """
         CREATE TABLE IF NOT EXISTS frames (
             seq          INTEGER PRIMARY KEY,
             root_id      TEXT NOT NULL,
@@ -54,35 +53,21 @@ public final class FrameStore {
         CREATE INDEX IF NOT EXISTS idx_frames_upload ON frames(uploaded, seq);
         CREATE INDEX IF NOT EXISTS idx_frames_root ON frames(root_id, seq);
         """
-        sqlite3_exec(db, createSQL, nil, nil, nil)
+        sqlite3_exec(db, sql, nil, nil, nil)
     }
 
-    deinit {
-        sqlite3_close(db)
-    }
+    deinit { sqlite3_close(db) }
 
-    public func close() {
-        queue.sync {
-            sqlite3_close(db)
-            db = nil
-        }
+    func close() {
+        queue.sync { sqlite3_close(db); db = nil }
     }
 
     @discardableResult
-    public func insertFrame(
-        rootId: String,
-        deviceSeq: Int64,
-        mediaType: UInt8,
-        codec: UInt8,
-        sampleRate: Int32,
-        channels: UInt8,
-        durationMs: Int32,
-        rootAt: Int64,
-        liveOrdinal: Int64,
-        flags: UInt8,
-        geoLat: Float,
-        geoLng: Float,
-        payload: Data
+    func insertFrame(
+        rootId: String, deviceSeq: Int64,
+        mediaType: UInt8, codec: UInt8, sampleRate: Int32, channels: UInt8,
+        durationMs: Int32, rootAt: Int64, liveOrdinal: Int64, flags: UInt8,
+        geoLat: Float, geoLng: Float, payload: Data
     ) -> Int64 {
         queue.sync {
             guard let db = db else { return -1 }
@@ -114,14 +99,11 @@ public final class FrameStore {
                 sqlite3_bind_blob(stmt, 14, ptr.baseAddress, Int32(payload.count), nil)
             }
 
-            if sqlite3_step(stmt) == SQLITE_DONE {
-                return deviceSeq
-            }
-            return -1
+            return sqlite3_step(stmt) == SQLITE_DONE ? deviceSeq : -1
         }
     }
 
-    public func pendingFrames(limit: Int = 50) -> [StoredFrame] {
+    func pendingFrames(limit: Int = 50) -> [StoredFrame] {
         queue.sync {
             guard let db = db else { return [] }
             let sql = "SELECT * FROM frames WHERE uploaded = 0 ORDER BY seq ASC LIMIT ?"
@@ -131,76 +113,52 @@ public final class FrameStore {
 
             sqlite3_bind_int(stmt, 1, Int32(limit))
             var frames: [StoredFrame] = []
-            while sqlite3_step(stmt) == SQLITE_ROW {
-                frames.append(readRow(stmt!))
-            }
+            while sqlite3_step(stmt) == SQLITE_ROW { frames.append(readRow(stmt!)) }
             return frames
         }
     }
 
-    public func markSent(seqs: [Int64]) {
-        updateUploaded(seqs: seqs, value: 1)
-    }
+    func markSent(seqs: [Int64]) { updateUploaded(seqs: seqs, value: 1) }
+    func markAcked(seqs: [Int64]) { updateUploaded(seqs: seqs, value: 2) }
 
-    public func markAcked(seqs: [Int64]) {
-        updateUploaded(seqs: seqs, value: 2)
-    }
-
-    public func highWatermark(rootId: String) -> Int64 {
+    func highWatermark(rootId: String) -> Int64 {
         queue.sync {
             guard let db = db else { return 0 }
-            let sql = "SELECT MAX(seq) FROM frames WHERE root_id = ?"
             var stmt: OpaquePointer?
-            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return 0 }
+            guard sqlite3_prepare_v2(db, "SELECT MAX(seq) FROM frames WHERE root_id = ?", -1, &stmt, nil) == SQLITE_OK else { return 0 }
             defer { sqlite3_finalize(stmt) }
-
             sqlite3_bind_text(stmt, 1, (rootId as NSString).utf8String, -1, nil)
-            if sqlite3_step(stmt) == SQLITE_ROW {
-                return sqlite3_column_int64(stmt, 0)
-            }
-            return 0
+            return sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int64(stmt, 0) : 0
         }
     }
 
-    public func pendingCount() -> Int {
+    func pendingCount() -> Int {
         queue.sync {
             guard let db = db else { return 0 }
-            let sql = "SELECT COUNT(*) FROM frames WHERE uploaded = 0"
             var stmt: OpaquePointer?
-            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return 0 }
+            guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM frames WHERE uploaded = 0", -1, &stmt, nil) == SQLITE_OK else { return 0 }
             defer { sqlite3_finalize(stmt) }
-
-            if sqlite3_step(stmt) == SQLITE_ROW {
-                return Int(sqlite3_column_int(stmt, 0))
-            }
-            return 0
+            return sqlite3_step(stmt) == SQLITE_ROW ? Int(sqlite3_column_int(stmt, 0)) : 0
         }
     }
 
-    public func totalCount() -> Int {
+    func totalCount() -> Int {
         queue.sync {
             guard let db = db else { return 0 }
-            let sql = "SELECT COUNT(*) FROM frames"
             var stmt: OpaquePointer?
-            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return 0 }
+            guard sqlite3_prepare_v2(db, "SELECT COUNT(*) FROM frames", -1, &stmt, nil) == SQLITE_OK else { return 0 }
             defer { sqlite3_finalize(stmt) }
-
-            if sqlite3_step(stmt) == SQLITE_ROW {
-                return Int(sqlite3_column_int(stmt, 0))
-            }
-            return 0
+            return sqlite3_step(stmt) == SQLITE_ROW ? Int(sqlite3_column_int(stmt, 0)) : 0
         }
     }
 
-    public func purgeAcked(olderThanMs: Int64 = 7 * 86400 * 1000) {
+    func purgeAcked(olderThanMs: Int64 = 7 * 86400 * 1000) {
         queue.sync {
             guard let db = db else { return }
             let cutoff = Int64(Date().timeIntervalSince1970 * 1000) - olderThanMs
-            let sql = "DELETE FROM frames WHERE uploaded = 2 AND received_at < ?"
             var stmt: OpaquePointer?
-            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else { return }
+            guard sqlite3_prepare_v2(db, "DELETE FROM frames WHERE uploaded = 2 AND received_at < ?", -1, &stmt, nil) == SQLITE_OK else { return }
             defer { sqlite3_finalize(stmt) }
-
             sqlite3_bind_int64(stmt, 1, cutoff)
             sqlite3_step(stmt)
         }
@@ -213,14 +171,12 @@ public final class FrameStore {
         queue.sync {
             guard let db = db else { return }
             sqlite3_exec(db, "BEGIN", nil, nil, nil)
-            let sql = "UPDATE frames SET uploaded = ? WHERE seq = ?"
             var stmt: OpaquePointer?
-            guard sqlite3_prepare_v2(db, sql, -1, &stmt, nil) == SQLITE_OK else {
+            guard sqlite3_prepare_v2(db, "UPDATE frames SET uploaded = ? WHERE seq = ?", -1, &stmt, nil) == SQLITE_OK else {
                 sqlite3_exec(db, "ROLLBACK", nil, nil, nil)
                 return
             }
             defer { sqlite3_finalize(stmt) }
-
             for seq in seqs {
                 sqlite3_reset(stmt)
                 sqlite3_bind_int(stmt, 1, value)
@@ -234,12 +190,7 @@ public final class FrameStore {
     private func readRow(_ stmt: OpaquePointer) -> StoredFrame {
         let blobPtr = sqlite3_column_blob(stmt, 13)
         let blobLen = sqlite3_column_bytes(stmt, 13)
-        let payload: Data
-        if let ptr = blobPtr, blobLen > 0 {
-            payload = Data(bytes: ptr, count: Int(blobLen))
-        } else {
-            payload = Data()
-        }
+        let payload = (blobPtr != nil && blobLen > 0) ? Data(bytes: blobPtr!, count: Int(blobLen)) : Data()
 
         return StoredFrame(
             seq: sqlite3_column_int64(stmt, 0),

@@ -1,43 +1,43 @@
 import Foundation
 
-public enum UploaderState: String, Sendable {
+enum UploaderState: String {
     case idle, connecting, streaming, paused, error
 }
 
-public final class RelayUploader {
+final class RelayUploader {
 
     private let store: FrameStore
     private let device: AnfDevice
     private let rootId: String
-    private let queue = DispatchQueue(label: "com.anandfactory.anfsdk.relayuploader")
+    private let queue = DispatchQueue(label: "com.basedhardware.omiglass.relayuploader")
 
-    public private(set) var state: UploaderState = .idle {
+    private(set) var state: UploaderState = .idle {
         didSet { onStateChange?(state) }
     }
-    public var onStateChange: ((UploaderState) -> Void)?
+    var onStateChange: ((UploaderState) -> Void)?
 
     private var wsTask: URLSessionWebSocketTask?
     private var running = false
     private var relaySeq: Int64 = 0
     private var backoffSec: TimeInterval = 1.0
     private var _framesUploaded: Int64 = 0
-    public var framesUploaded: Int64 { _framesUploaded }
+    var framesUploaded: Int64 { _framesUploaded }
 
     private let semaphore = DispatchSemaphore(value: 0)
 
-    public init(store: FrameStore, device: AnfDevice, rootId: String) {
+    init(store: FrameStore, device: AnfDevice, rootId: String) {
         self.store = store
         self.device = device
         self.rootId = rootId
     }
 
-    public func start() {
+    func start() {
         guard !running else { return }
         running = true
         queue.async { [weak self] in self?.uploadLoop() }
     }
 
-    public func stop() {
+    func stop() {
         running = false
         wsTask?.cancel(with: .goingAway, reason: nil)
         wsTask = nil
@@ -45,7 +45,7 @@ public final class RelayUploader {
         state = .idle
     }
 
-    public func notifyNewFrames() {
+    func notifyNewFrames() {
         semaphore.signal()
     }
 
@@ -54,9 +54,7 @@ public final class RelayUploader {
     private func uploadLoop() {
         while running {
             connectAndStream()
-
             if !running { break }
-
             state = .paused
             Thread.sleep(forTimeInterval: backoffSec)
             backoffSec = min(backoffSec * 2, 60)
@@ -71,33 +69,25 @@ public final class RelayUploader {
 
         var wsURL: String?
         var sessionToken: String?
-        var sessionError: Error?
 
         device.mediaStreamSession { result in
-            switch result {
-            case .success(let (url, token)):
+            if case .success(let (url, token)) = result {
                 wsURL = url
                 sessionToken = token
-            case .failure(let err):
-                sessionError = err
             }
             group.leave()
         }
 
         group.wait()
 
-        guard running, let url = wsURL, let token = sessionToken, sessionError == nil else {
-            state = .error
-            return
-        }
-
-        guard let wsEndpoint = URL(string: "\(url)?token=\(token)") else {
+        guard running, let url = wsURL, let token = sessionToken,
+              let endpoint = URL(string: "\(url)?token=\(token)") else {
             state = .error
             return
         }
 
         let session = URLSession(configuration: .default)
-        let task = session.webSocketTask(with: wsEndpoint)
+        let task = session.webSocketTask(with: endpoint)
         wsTask = task
         task.resume()
 
@@ -105,16 +95,15 @@ public final class RelayUploader {
         var serverWatermark: Int64 = 0
         var connected = false
 
-        let hello = #"{"root_id":"\#(rootId)","safe_seq":0,"suppress_soft_ack":true}"#
+        let hello = AnfFrameCodec.buildHello(rootId: rootId)
         task.send(.string(hello)) { _ in }
 
-        listenForMessages(task: task) { [weak self] message in
+        listenForMessages(task: task) { [weak self] msg in
             guard let self = self else { return }
-            switch message {
-            case .string(let text):
+            if case .string(let text) = msg {
                 if text.contains("\"type\":\"resume\"") {
-                    if let range = text.range(of: "\"watermark\"\\s*:\\s*(\\d+)", options: .regularExpression) {
-                        let numStr = text[range].components(separatedBy: ":").last?.trimmingCharacters(in: .whitespaces) ?? "0"
+                    if let r = text.range(of: "\"watermark\"\\s*:\\s*(\\d+)", options: .regularExpression) {
+                        let numStr = text[r].components(separatedBy: ":").last?.trimmingCharacters(in: .whitespaces) ?? "0"
                         serverWatermark = Int64(numStr) ?? 0
                     }
                     self.relaySeq = serverWatermark + 1
@@ -124,8 +113,6 @@ public final class RelayUploader {
                 } else if text.contains("\"type\":\"durable_ack\"") {
                     self.handleDurableAck(text)
                 }
-            default:
-                break
             }
         }
 
@@ -151,22 +138,20 @@ public final class RelayUploader {
 
                 let now = Int64(Date().timeIntervalSince1970 * 1000)
                 let isBackfill = (now - f.rootAt) > 30000
-                let flags = isBackfill ? (f.flags | 0x01) : f.flags
+                let flags = isBackfill ? (f.flags | AnfFrameCodec.flagBackfill) : f.flags
 
-                var header = AnfFrameHeader()
-                header.chunkSeq = UInt64(bitPattern: relaySeq)
+                let seq = UInt64(bitPattern: relaySeq)
                 relaySeq += 1
-                header.rootAt = f.rootAt
-                header.relayAt = now
-                header.mediaType = AnfMediaType(rawValue: f.mediaType) ?? .audio
-                header.codec = AnfCodec(rawValue: f.codec) ?? .opus
-                header.sampleRate = UInt16(clamping: f.sampleRate)
-                header.channels = f.channels
-                header.durationMs = UInt16(clamping: f.durationMs)
-                header.liveOrdinal = UInt32(clamping: f.liveOrdinal)
-                header.flags = flags
 
-                guard let encoded = AnfFrame.encode(header: header, payload: f.payload) else { continue }
+                let encoded = AnfFrameCodec.encode(
+                    chunkSeq: seq, rootAt: f.rootAt, relayAt: now,
+                    mediaType: f.mediaType, codec: f.codec,
+                    sampleRate: UInt16(clamping: f.sampleRate),
+                    channels: f.channels,
+                    durationMs: UInt16(clamping: f.durationMs),
+                    liveOrdinal: UInt32(clamping: f.liveOrdinal),
+                    flags: flags, payload: f.payload
+                )
 
                 let sendSem = DispatchSemaphore(value: 0)
                 var sendFailed = false
@@ -176,10 +161,7 @@ public final class RelayUploader {
                 }
                 sendSem.wait()
 
-                if sendFailed {
-                    connected = false
-                    break
-                }
+                if sendFailed { connected = false; break }
 
                 sentSeqs.append(f.seq)
                 _framesUploaded += 1
@@ -193,17 +175,14 @@ public final class RelayUploader {
         task.cancel(with: .goingAway, reason: nil)
     }
 
-    // MARK: - WS receive loop
+    // MARK: - WS receive
 
     private func listenForMessages(task: URLSessionWebSocketTask, handler: @escaping (URLSessionWebSocketTask.Message) -> Void) {
         task.receive { [weak self] result in
             guard let self = self, self.running else { return }
-            switch result {
-            case .success(let msg):
+            if case .success(let msg) = result {
                 handler(msg)
                 self.listenForMessages(task: task, handler: handler)
-            case .failure:
-                break
             }
         }
     }
@@ -211,12 +190,10 @@ public final class RelayUploader {
     private func handleDurableAck(_ text: String) {
         guard let range = text.range(of: "\"safe\"\\s*:\\s*\\[([\\d,\\s]+)\\]", options: .regularExpression) else { return }
         let inner = text[range]
-        guard let bracketStart = inner.firstIndex(of: "["),
-              let bracketEnd = inner.firstIndex(of: "]") else { return }
-        let nums = inner[inner.index(after: bracketStart)..<bracketEnd]
-        let seqs = nums.split(separator: ",").compactMap { Int64($0.trimmingCharacters(in: .whitespaces)) }
-        if !seqs.isEmpty {
-            store.markAcked(seqs: seqs)
-        }
+        guard let start = inner.firstIndex(of: "["), let end = inner.firstIndex(of: "]") else { return }
+        let seqs = inner[inner.index(after: start)..<end]
+            .split(separator: ",")
+            .compactMap { Int64($0.trimmingCharacters(in: .whitespaces)) }
+        if !seqs.isEmpty { store.markAcked(seqs: seqs) }
     }
 }
