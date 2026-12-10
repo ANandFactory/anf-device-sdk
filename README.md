@@ -110,6 +110,37 @@ cc -Wall -Wextra -Werror -std=c99 -Iinclude -Isrc \
     src/*.c tests/test_frame.c -o test && ./test
 ```
 
+## Mobile SDKs
+
+### Android (Kotlin)
+
+```kotlin
+// Default UUIDs (works with any ANF-firmware device)
+val relay = BleRelay(context, anfDevice)
+relay.start(serialNumber)
+
+// Custom UUIDs for a different device
+val config = AnfBleConfig(
+    service = UUID.fromString("your-service-uuid"),
+    audioData = UUID.fromString("your-audio-uuid"),
+    // ...
+)
+```
+
+### iOS (Swift)
+
+```swift
+// Default UUIDs
+let client = AnfBleClient()
+
+// Custom UUIDs
+let config = AnfBleConfig(
+    service: CBUUID(string: "your-service-uuid"),
+    audioData: CBUUID(string: "your-audio-uuid")
+)
+let client = AnfBleClient(config: config)
+```
+
 ## Protocol Reference
 
 See `docs/media-api-spec.md` for the full AnandFactory media engine API specification.

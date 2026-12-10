@@ -2,7 +2,18 @@ package com.anandfactory.anfsdk
 
 import java.util.UUID
 
-object OmiGlassUUID {
+data class AnfBleConfig(
+    val service:      UUID = AnfBleUUID.SERVICE,
+    val audioData:    UUID = AnfBleUUID.AUDIO_DATA,
+    val audioCodec:   UUID = AnfBleUUID.AUDIO_CODEC,
+    val photoData:    UUID = AnfBleUUID.PHOTO_DATA,
+    val photoControl: UUID = AnfBleUUID.PHOTO_CONTROL,
+    val streamMode:   UUID = AnfBleUUID.STREAM_MODE,
+    val deviceCmd:    UUID = AnfBleUUID.DEVICE_CMD,
+    val deviceStatus: UUID = AnfBleUUID.DEVICE_STATUS,
+)
+
+object AnfBleUUID {
     val SERVICE:       UUID = UUID.fromString("19B10000-E8F2-537E-4F6C-D104768A1214")
     val AUDIO_DATA:    UUID = UUID.fromString("19B10001-E8F2-537E-4F6C-D104768A1214")
     val AUDIO_CODEC:   UUID = UUID.fromString("19B10002-E8F2-537E-4F6C-D104768A1214")
@@ -21,7 +32,7 @@ object OmiGlassUUID {
     val CCC_DESCRIPTOR: UUID = UUID.fromString("00002902-0000-1000-8000-00805F9B34FB")
 }
 
-enum class OmiStreamMode(val value: Int) {
+enum class AnfStreamMode(val value: Int) {
     OFF(0), AUDIO(1), VIDEO(2), ALL(3);
 
     companion object {
