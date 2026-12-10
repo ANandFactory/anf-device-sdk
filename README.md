@@ -120,7 +120,7 @@ val relay = BleRelay(context, anfDevice)
 relay.start(serialNumber)
 
 // Custom UUIDs for a different device
-val config = AnfBleConfig(
+val config = BleConfig(
     service = UUID.fromString("your-service-uuid"),
     audioData = UUID.fromString("your-audio-uuid"),
     // ...
@@ -131,14 +131,14 @@ val config = AnfBleConfig(
 
 ```swift
 // Default UUIDs
-let client = AnfBleClient()
+let client = BleClient()
 
 // Custom UUIDs
-let config = AnfBleConfig(
+let config = BleConfig(
     service: CBUUID(string: "your-service-uuid"),
     audioData: CBUUID(string: "your-audio-uuid")
 )
-let client = AnfBleClient(config: config)
+let client = BleClient(config: config)
 ```
 
 ## Protocol Reference
