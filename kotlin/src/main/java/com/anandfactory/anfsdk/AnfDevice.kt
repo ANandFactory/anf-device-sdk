@@ -361,10 +361,15 @@ class AnfDevice(
     data class ShareResult(val id: String, @SerializedName("share_url") val shareURL: String,
                            @SerializedName("expires_at") val expiresAt: String)
 
-    fun createShare(rootID: String, scope: String = "full", expiresIn: Int = 86400): ShareResult {
+    fun createShare(rootID: String, scope: String = "full", expiresIn: Int = 86400,
+                    fromMs: Long? = null, toMs: Long? = null): ShareResult {
         val sess = session("media")
         val url = "${cleanURL(baseURL)}/api/v1/services/vault/shares?root_id=$rootID"
-        val body = mapOf("scope" to scope, "expires_in" to expiresIn.toString())
+        val body = mutableMapOf<String, String>("scope" to scope, "expires_in" to expiresIn.toString())
+        if (scope == "range" && fromMs != null && toMs != null) {
+            body["from_ms"] = fromMs.toString()
+            body["to_ms"] = toMs.toString()
+        }
         val data = postAuth(url, body, sess.sessionToken)
         return gson.fromJson(data, ShareResult::class.java)
     }
