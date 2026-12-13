@@ -190,4 +190,10 @@ class FrameStore(context: Context) : SQLiteOpenHelper(context, DB_NAME, null, DB
         val cutoff = System.currentTimeMillis() - olderThanMs
         writableDatabase.delete(TABLE, "uploaded = 2 AND received_at < ?", arrayOf(cutoff.toString()))
     }
+
+    fun purgeStale(maxAgeMs: Long = 3600_000L) {
+        val cutoff = System.currentTimeMillis() - maxAgeMs
+        writableDatabase.delete(TABLE, "uploaded < 2 AND (received_at < ? OR root_at < ?)",
+            arrayOf(cutoff.toString(), cutoff.toString()))
+    }
 }

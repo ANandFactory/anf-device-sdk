@@ -70,13 +70,15 @@ class RelayUploader(
         }
 
         val uri = URI(wsUrl + "?token=$sessionToken")
+        android.util.Log.d("RelayUploader", "WS connect: $wsUrl")
         val latch = java.util.concurrent.CountDownLatch(1)
         var serverWatermark = 0L
         var connected = false
 
         wsClient = object : WebSocketClient(uri) {
             override fun onOpen(handshake: ServerHandshake) {
-                val hello = AnfProtocol.buildHello(rootId, safeSeq = 0)
+                val hello = AnfProtocol.buildHello(rootId, safeSeq = 0, suppressSoftAck = true)
+                android.util.Log.d("RelayUploader", "WS open for $rootId")
                 send(hello)
             }
 
@@ -85,10 +87,12 @@ class RelayUploader(
                     val wmMatch = Regex("\"watermark\"\\s*:\\s*(\\d+)").find(message)
                     serverWatermark = wmMatch?.groupValues?.get(1)?.toLongOrNull() ?: 0
                     relaySeq.set(serverWatermark + 1)
+                    android.util.Log.d("RelayUploader", "resume watermark=$serverWatermark")
                     connected = true
                     backoffMs = 1000
                     latch.countDown()
                 } else if (message.contains("\"type\":\"durable_ack\"")) {
+                    android.util.Log.d("RelayUploader", "durable_ack: ${message.take(120)}")
                     val seqsMatch = Regex("\"safe\"\\s*:\\s*\\[([\\d,\\s]+)]").find(message)
                     val seqs = seqsMatch?.groupValues?.get(1)
                         ?.split(",")
@@ -97,15 +101,23 @@ class RelayUploader(
                     if (seqs.isNotEmpty()) {
                         store.markAcked(seqs)
                     }
+                } else {
+                    android.util.Log.d("RelayUploader", "WS: ${message.take(100)}")
                 }
             }
 
+            override fun onMessage(message: ByteBuffer) {
+                android.util.Log.d("RelayUploader", "WS binary: ${message.remaining()} bytes")
+            }
+
             override fun onClose(code: Int, reason: String, remote: Boolean) {
+                android.util.Log.d("RelayUploader", "WS closed: code=$code reason=$reason")
                 connected = false
                 latch.countDown()
             }
 
             override fun onError(ex: Exception) {
+                android.util.Log.e("RelayUploader", "WS error: ${ex.message}", ex)
                 connected = false
                 latch.countDown()
             }
@@ -130,6 +142,8 @@ class RelayUploader(
                 if (!running.get()) break
                 continue
             }
+            if (frames.size > 0 && framesUploaded.get() % 200 == 0L)
+                android.util.Log.d("RelayUploader", "uploaded ${framesUploaded.get()} frames")
 
             val sentSeqs = mutableListOf<Long>()
             for (f in frames) {
@@ -166,6 +180,7 @@ class RelayUploader(
                     sentSeqs.add(f.seq)
                     framesUploaded.incrementAndGet()
                 } catch (e: Exception) {
+                    android.util.Log.e("RelayUploader", "send error: ${e.message}")
                     break
                 }
             }

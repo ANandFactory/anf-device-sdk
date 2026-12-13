@@ -164,6 +164,19 @@ final class FrameStore {
         }
     }
 
+    func purgeStale(maxAgeMs: Int64 = 3600_000) {
+        queue.sync {
+            guard let db = db else { return }
+            let cutoff = Int64(Date().timeIntervalSince1970 * 1000) - maxAgeMs
+            var stmt: OpaquePointer?
+            guard sqlite3_prepare_v2(db, "DELETE FROM frames WHERE uploaded < 2 AND (received_at < ? OR root_at < ?)", -1, &stmt, nil) == SQLITE_OK else { return }
+            defer { sqlite3_finalize(stmt) }
+            sqlite3_bind_int64(stmt, 1, cutoff)
+            sqlite3_bind_int64(stmt, 2, cutoff)
+            sqlite3_step(stmt)
+        }
+    }
+
     // MARK: - Private
 
     private func updateUploaded(seqs: [Int64], value: Int32) {
