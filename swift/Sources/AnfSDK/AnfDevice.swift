@@ -240,7 +240,7 @@ public class AnfDevice {
                             DeviceRoot(
                                 id: m["root_id"] as? String ?? "",
                                 rootId: m["root_id"] as? String ?? "",
-                                highWatermark: m["watermark"] as? Int64 ?? 0
+                                highWatermark: (m["watermark"] as? NSNumber)?.int64Value ?? 0
                             )
                         }
                         completion(.success(devices))
@@ -291,13 +291,13 @@ public class AnfDevice {
                         let arr = envelope["entries"] as? [[String: Any]] ?? []
                         let entries = arr.map { m in
                             MediaEntry(
-                                lsn: m["lsn"] as? Int64 ?? 0,
+                                lsn: (m["lsn"] as? NSNumber)?.int64Value ?? 0,
                                 mediaType: m["media_type"] as? String ?? "",
                                 codec: m["codec"] as? String ?? "",
-                                durationMs: m["duration_ms"] as? Int64 ?? 0,
-                                startTs: m["start_ts"] as? Int64 ?? 0,
-                                endTs: m["end_ts"] as? Int64 ?? 0,
-                                byteSize: m["byte_size"] as? Int64 ?? 0
+                                durationMs: (m["duration_ms"] as? NSNumber)?.int64Value ?? 0,
+                                startTs: (m["start_ts"] as? NSNumber)?.int64Value ?? 0,
+                                endTs: (m["end_ts"] as? NSNumber)?.int64Value ?? 0,
+                                byteSize: (m["byte_size"] as? NSNumber)?.int64Value ?? 0
                             )
                         }
                         completion(.success(entries))
@@ -355,12 +355,12 @@ public class AnfDevice {
                                 recordingId: m["recording_id"] as? String ?? "",
                                 deviceId: m["device_id"] as? String ?? "",
                                 status: m["status"] as? String ?? "",
-                                startMs: m["start_ms"] as? Int64 ?? 0,
-                                endMs: m["end_ms"] as? Int64 ?? 0,
-                                durationMs: m["duration_ms"] as? Int64 ?? 0,
-                                entryCount: m["entry_count"] as? Int ?? 0,
-                                lsnStart: m["lsn_start"] as? Int64 ?? 0,
-                                lsnEnd: m["lsn_end"] as? Int64 ?? 0,
+                                startMs: (m["start_ms"] as? NSNumber)?.int64Value ?? 0,
+                                endMs: (m["end_ms"] as? NSNumber)?.int64Value ?? 0,
+                                durationMs: (m["duration_ms"] as? NSNumber)?.int64Value ?? 0,
+                                entryCount: (m["entry_count"] as? NSNumber)?.intValue ?? 0,
+                                lsnStart: (m["lsn_start"] as? NSNumber)?.int64Value ?? 0,
+                                lsnEnd: (m["lsn_end"] as? NSNumber)?.int64Value ?? 0,
                                 lanes: m["lanes"] as? [Int] ?? [],
                                 playUrl: m["play_url"] as? String ?? ""
                             )
@@ -430,12 +430,12 @@ public class AnfDevice {
                         recordingId: m["recording_id"] as? String ?? "",
                         deviceId: m["device_id"] as? String ?? "",
                         status: m["status"] as? String ?? "",
-                        startMs: m["start_ms"] as? Int64 ?? 0,
-                        endMs: m["end_ms"] as? Int64 ?? 0,
-                        durationMs: m["duration_ms"] as? Int64 ?? 0,
-                        entryCount: m["entry_count"] as? Int ?? 0,
-                        lsnStart: m["lsn_start"] as? Int64 ?? 0,
-                        lsnEnd: m["lsn_end"] as? Int64 ?? 0,
+                        startMs: (m["start_ms"] as? NSNumber)?.int64Value ?? 0,
+                        endMs: (m["end_ms"] as? NSNumber)?.int64Value ?? 0,
+                        durationMs: (m["duration_ms"] as? NSNumber)?.int64Value ?? 0,
+                        entryCount: (m["entry_count"] as? NSNumber)?.intValue ?? 0,
+                        lsnStart: (m["lsn_start"] as? NSNumber)?.int64Value ?? 0,
+                        lsnEnd: (m["lsn_end"] as? NSNumber)?.int64Value ?? 0,
                         lanes: m["lanes"] as? [Int] ?? [],
                         playUrl: ""
                     )
@@ -695,7 +695,7 @@ public class AnfDevice {
             version: json["version"] as? String ?? "",
             channel: json["channel"] as? String ?? "",
             hash: json["hash"] as? String ?? "",
-            size: json["size"] as? Int64 ?? 0,
+            size: (json["size"] as? NSNumber)?.int64Value ?? 0,
             releaseNotes: json["release_notes"] as? String ?? "",
             downloadURL: json["download_url"] as? String ?? ""
         )
