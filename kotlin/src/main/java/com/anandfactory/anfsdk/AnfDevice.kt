@@ -365,13 +365,29 @@ class AnfDevice(
                     fromMs: Long? = null, toMs: Long? = null): ShareResult {
         val sess = session("media")
         val url = "${cleanURL(baseURL)}/api/v1/services/vault/shares?root_id=$rootID"
-        val body = mutableMapOf<String, String>("scope" to scope, "expires_in" to expiresIn.toString())
+        val body = mutableMapOf<String, Any>("scope" to scope, "expires_in" to expiresIn)
         if (scope == "range" && fromMs != null && toMs != null) {
-            body["from_ms"] = fromMs.toString()
-            body["to_ms"] = toMs.toString()
+            body["from_ms"] = fromMs
+            body["to_ms"] = toMs
         }
-        val data = postAuth(url, body, sess.sessionToken)
-        return gson.fromJson(data, ShareResult::class.java)
+        val json = Gson().toJson(body)
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.requestMethod = "POST"
+        conn.setRequestProperty("Content-Type", "application/json")
+        conn.setRequestProperty("Authorization", "Bearer ${sess.sessionToken}")
+        conn.doOutput = true
+        conn.connectTimeout = 30000
+        conn.readTimeout = 30000
+        conn.outputStream.use { it.write(json.toByteArray()) }
+        val code = conn.responseCode
+        val stream = if (code >= 400) conn.errorStream else conn.inputStream
+        val text = stream.bufferedReader().readText()
+        if (code >= 400) {
+            val errMsg = try { Gson().fromJson(text, Map::class.java)?.get("error")?.toString() ?: "" }
+                         catch (_: Exception) { "" }
+            throw AnfDeviceError.HttpError(code, errMsg)
+        }
+        return gson.fromJson(text, ShareResult::class.java)
     }
 
     // --- Firmware OTA ---
