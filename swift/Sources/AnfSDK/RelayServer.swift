@@ -7,7 +7,7 @@ final class RelayServer {
 
     private let store: FrameStore
     private let port: UInt16
-    private let queue = DispatchQueue(label: "com.basedhardware.omiglass.relayserver")
+    private let queue = DispatchQueue(label: "com.anandfactory.anfsdk.relayserver")
     private var listener: NWListener?
     private var deviceConn: NWConnection?
 

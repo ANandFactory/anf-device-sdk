@@ -63,13 +63,14 @@ public class AnfDevice {
         baseURL: String,
         serial: String,
         activationCode: String = "",
+        token: String? = nil,
         completion: @escaping (Result<AnfActivateResult, AnfDeviceError>) -> Void
     ) {
         let url = cleanURL(baseURL) + "/api/v1/devices/activate"
         var body: [String: String] = ["serial": serial]
         if !activationCode.isEmpty { body["activation_code"] = activationCode }
 
-        post(url: url, body: body, token: nil) { result in
+        post(url: url, body: body, token: token) { result in
             switch result {
             case .success(let data):
                 guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
@@ -209,7 +210,7 @@ public class AnfDevice {
                 var ws = sess.endpoint
                     .replacingOccurrences(of: "https://", with: "wss://")
                     .replacingOccurrences(of: "http://", with: "ws://")
-                ws += "/stream"
+                ws += "/v1/vault/ingest"
                 completion(.success((wsURL: ws, token: sess.sessionToken)))
             case .failure(let err):
                 completion(.failure(err))
@@ -473,7 +474,7 @@ public class AnfDevice {
         onEvent: @escaping (RecordingEvent) -> Void,
         onError: @escaping (Error) -> Void
     ) -> RecordingStream {
-        let urlStr = "\(Self.cleanURL(baseURL))/api/v1/services/media/recordings/stream?device=\(deviceId)"
+        let urlStr = "\(Self.cleanURL(baseURL))/api/v1/services/media/recordings/events?device=\(deviceId)"
         return RecordingStream(url: URL(string: urlStr)!, token: token, onEvent: onEvent, onError: onError)
     }
 

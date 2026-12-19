@@ -172,6 +172,8 @@ struct anf_client {
     uint8_t  ws_fail_count;
     uint8_t  wifi_reset_threshold;
 
+    int64_t  epoch_offset_ms;
+
     uint8_t *frame_buf;
     size_t   frame_buf_size;
 
@@ -208,6 +210,8 @@ anf_state_t anf_client_get_state(const anf_client_t *client);
 bool        anf_client_is_streaming(const anf_client_t *client);
 
 const char *anf_state_name(anf_state_t state);
+
+void anf_client_set_epoch(anf_client_t *client, int64_t unix_epoch_ms);
 
 #ifdef __cplusplus
 }

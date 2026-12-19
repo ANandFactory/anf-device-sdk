@@ -10,6 +10,7 @@ final class MjpegStreamReader {
     private let queue = DispatchQueue(label: "com.anandfactory.anfsdk.mjpeg", qos: .userInitiated)
 
     var onFrame: ((Data) -> Void)?
+    var onConnectionFailed: (() -> Void)?
     private(set) var fps: Float = 0
 
     func start(url: String) {
@@ -41,6 +42,7 @@ final class MjpegStreamReader {
             )
 
             guard let ins = inputStream, let outs = outputStream else {
+                onConnectionFailed?()
                 Thread.sleep(forTimeInterval: 2)
                 continue
             }
@@ -76,10 +78,12 @@ final class MjpegStreamReader {
                 }
             }
 
+            let gotFrames = frameCount > 0
             ins.close()
             outs.close()
 
             if currentUrl == url {
+                if !gotFrames { onConnectionFailed?() }
                 Thread.sleep(forTimeInterval: 2)
             }
         }

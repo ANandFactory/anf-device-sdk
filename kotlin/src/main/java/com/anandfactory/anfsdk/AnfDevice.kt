@@ -59,12 +59,13 @@ class AnfDevice(
         fun activate(
             baseURL: String,
             serial: String,
-            activationCode: String = ""
+            activationCode: String = "",
+            token: String? = null
         ): ActivateResult {
             val body = mutableMapOf("serial" to serial)
             if (activationCode.isNotEmpty()) body["activation_code"] = activationCode
 
-            val data = post(cleanURL(baseURL) + "/api/v1/devices/activate", body, null)
+            val data = post(cleanURL(baseURL) + "/api/v1/devices/activate", body, token)
             return Gson().fromJson(data, ActivateResult::class.java)
         }
 
@@ -139,7 +140,7 @@ class AnfDevice(
         val sess = session("media")
         val ws = sess.endpoint
             .replace("https://", "wss://")
-            .replace("http://", "ws://") + "/stream"
+            .replace("http://", "ws://") + "/v1/vault/ingest"
         return Pair(ws, sess.sessionToken)
     }
 
@@ -283,7 +284,7 @@ class AnfDevice(
     ): Thread {
         val thread = Thread {
             try {
-                val url = "${cleanURL(baseURL)}/api/v1/services/media/recordings/stream?device=$deviceId"
+                val url = "${cleanURL(baseURL)}/api/v1/services/media/recordings/events?device=$deviceId"
                 val conn = URL(url).openConnection() as HttpURLConnection
                 conn.requestMethod = "GET"
                 conn.setRequestProperty("Authorization", "Bearer $token")

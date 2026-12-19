@@ -9,7 +9,7 @@ final class RelayUploader {
     private let store: FrameStore
     private let device: AnfDevice
     private let rootId: String
-    private let queue = DispatchQueue(label: "com.basedhardware.omiglass.relayuploader")
+    private let queue = DispatchQueue(label: "com.anandfactory.anfsdk.relayuploader")
 
     private(set) var state: UploaderState = .idle {
         didSet { onStateChange?(state) }
@@ -69,11 +69,17 @@ final class RelayUploader {
 
         var wsURL: String?
         var sessionToken: String?
+        var sessionError: String?
+
+        NSLog("[Relay] Connecting to platform for rootId=%@", rootId)
 
         device.mediaStreamSession { result in
-            if case .success(let (url, token)) = result {
+            switch result {
+            case .success(let (url, token)):
                 wsURL = url
                 sessionToken = token
+            case .failure(let err):
+                sessionError = err.localizedDescription
             }
             group.leave()
         }
@@ -82,9 +88,11 @@ final class RelayUploader {
 
         guard running, let url = wsURL, let token = sessionToken,
               let endpoint = URL(string: "\(url)?token=\(token)") else {
+            NSLog("[Relay] Session failed: %@", sessionError ?? "unknown")
             state = .error
             return
         }
+        NSLog("[Relay] WebSocket connecting: %@", url)
 
         let session = URLSession(configuration: .default)
         let task = session.webSocketTask(with: endpoint)
@@ -107,6 +115,7 @@ final class RelayUploader {
                         serverWatermark = Int64(numStr) ?? 0
                     }
                     self.relaySeq = serverWatermark + 1
+                    NSLog("[Relay] Connected! Server watermark=%lld, starting from seq=%lld", serverWatermark, self.relaySeq)
                     self.backoffSec = 1.0
                     connected = true
                     helloSem.signal()
@@ -165,6 +174,9 @@ final class RelayUploader {
 
                 sentSeqs.append(f.seq)
                 _framesUploaded += 1
+                if _framesUploaded % 50 == 0 {
+                    NSLog("[Relay] Uploaded %lld frames total, batch=%d", _framesUploaded, sentSeqs.count)
+                }
             }
 
             if !sentSeqs.isEmpty {

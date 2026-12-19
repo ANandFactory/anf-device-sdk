@@ -74,7 +74,11 @@ final class BleRelay {
         )
         lock.lock()
         _framesReceived += 1
+        let count = _framesReceived
         lock.unlock()
+        if count % 50 == 0 {
+            NSLog("[BleRelay] Audio frame #%lld, payload=%d bytes, seq=%lld", count, opusPayload.count, seqVal)
+        }
         uploader?.notifyNewFrames()
     }
 

@@ -22,7 +22,7 @@ struct StoredFrame {
 final class FrameStore {
 
     private var db: OpaquePointer?
-    private let queue = DispatchQueue(label: "com.basedhardware.omiglass.framestore")
+    private let queue = DispatchQueue(label: "com.anandfactory.anfsdk.framestore")
 
     init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!

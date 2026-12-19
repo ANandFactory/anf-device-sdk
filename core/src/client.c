@@ -111,6 +111,30 @@ static bool request_session(anf_client_t *c)
         return false;
 
     strncpy(c->session_token, session.token, sizeof(c->session_token) - 1);
+
+    if (session.endpoint[0]) {
+        const char *host = session.endpoint;
+        if (strncmp(host, "https://", 8) == 0) host += 8;
+        else if (strncmp(host, "http://", 7) == 0) host += 7;
+        const char *colon = strchr(host, ':');
+        const char *slash = strchr(host, '/');
+        if (colon && (!slash || colon < slash)) {
+            size_t hlen = (size_t)(colon - host);
+            if (hlen < sizeof(c->ws_host)) {
+                memcpy(c->ws_host, host, hlen);
+                c->ws_host[hlen] = '\0';
+            }
+            c->ws_port = (uint16_t)atoi(colon + 1);
+        } else {
+            size_t hlen = slash ? (size_t)(slash - host) : strlen(host);
+            if (hlen < sizeof(c->ws_host)) {
+                memcpy(c->ws_host, host, hlen);
+                c->ws_host[hlen] = '\0';
+            }
+            c->ws_port = (strstr(session.endpoint, "https://") == session.endpoint) ? 443 : 80;
+        }
+    }
+
     emit(c, ANF_EVENT_SESSION_OK, &session);
     return true;
 }
@@ -167,9 +191,13 @@ static void handle_server_msg(anf_client_t *c, uint8_t *data, size_t len)
     }
     case ANF_MSG_ERROR: {
         anf_error_msg_t err;
-        if (anf_error_parse((const char *)data, len, &err))
+        if (anf_error_parse((const char *)data, len, &err)) {
             emit(c, ANF_EVENT_ERROR, &err);
-        set_state(c, ANF_STATE_ERROR);
+            if (strcmp(err.error, "clock_not_synced") != 0)
+                set_state(c, ANF_STATE_ERROR);
+        } else {
+            set_state(c, ANF_STATE_ERROR);
+        }
         break;
     }
     case ANF_MSG_SOFT_ACK:
@@ -209,7 +237,7 @@ static void ws_event_handler(anf_ws_event_t event,
 static void connect_ws(anf_client_t *c)
 {
     char path[384];
-    snprintf(path, sizeof(path), "/stream?token=%s", c->session_token);
+    snprintf(path, sizeof(path), "/v1/vault/ingest?token=%s", c->session_token);
 
     set_state(c, ANF_STATE_WS_CONNECTING);
 
@@ -372,7 +400,7 @@ bool anf_client_send_audio(anf_client_t *c,
 
     anf_frame_header_t hdr = {0};
     hdr.chunk_seq    = c->chunk_seq;
-    hdr.root_at      = (int64_t)c->port.millis(c->port.ctx);
+    hdr.root_at      = (int64_t)c->port.millis(c->port.ctx) + c->epoch_offset_ms;
     hdr.media_type   = ANF_MEDIA_AUDIO;
     hdr.codec        = codec;
     hdr.sample_rate  = sample_rate;
@@ -403,7 +431,7 @@ bool anf_client_send_video(anf_client_t *c,
 
     anf_frame_header_t hdr = {0};
     hdr.chunk_seq    = c->chunk_seq;
-    hdr.root_at      = (int64_t)c->port.millis(c->port.ctx);
+    hdr.root_at      = (int64_t)c->port.millis(c->port.ctx) + c->epoch_offset_ms;
     hdr.media_type   = ANF_MEDIA_VIDEO;
     hdr.codec        = codec;
     hdr.live_ordinal = c->live_ordinal;
@@ -428,4 +456,9 @@ anf_state_t anf_client_get_state(const anf_client_t *c)
 bool anf_client_is_streaming(const anf_client_t *c)
 {
     return c->state == ANF_STATE_STREAMING;
+}
+
+void anf_client_set_epoch(anf_client_t *c, int64_t unix_epoch_ms)
+{
+    c->epoch_offset_ms = unix_epoch_ms - (int64_t)c->port.millis(c->port.ctx);
 }
