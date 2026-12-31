@@ -405,7 +405,7 @@ public class AnfDevice {
             task?.resume()
         }
 
-        func stop() {
+        public func stop() {
             task?.cancel()
             task = nil
         }
