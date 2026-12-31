@@ -73,7 +73,7 @@ final class RelayUploader {
 
         NSLog("[Relay] Connecting to platform for rootId=%@", rootId)
 
-        device.mediaStreamSession { result in
+        device.mediaStreamSession(rootID: rootId) { result in
             switch result {
             case .success(let (url, token)):
                 wsURL = url

@@ -202,6 +202,7 @@ public class AnfDevice {
     }
 
     public func mediaStreamSession(
+        rootID: String,
         completion: @escaping (Result<(wsURL: String, token: String), AnfDeviceError>) -> Void
     ) {
         session(service: "media") { result in
@@ -210,7 +211,7 @@ public class AnfDevice {
                 var ws = sess.endpoint
                     .replacingOccurrences(of: "https://", with: "wss://")
                     .replacingOccurrences(of: "http://", with: "ws://")
-                ws += "/v1/vault/ingest"
+                ws += "/v1/vault/ingest/\(rootID)"
                 completion(.success((wsURL: ws, token: sess.sessionToken)))
             case .failure(let err):
                 completion(.failure(err))
@@ -506,6 +507,167 @@ public class AnfDevice {
             case .failure(let err): completion(.failure(err))
             }
         }
+    }
+
+    // MARK: - Transcribe (live STT)
+
+    public func transcribe(
+        providerID: String,
+        audioData: Data,
+        filename: String = "audio.wav",
+        completion: @escaping (Result<TranscribeResult, AnfDeviceError>) -> Void
+    ) {
+        session(service: "transcribe") { [self] result in
+            switch result {
+            case .success(let sess):
+                let boundary = UUID().uuidString
+                var body = Data()
+                body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"provider_id\"\r\n\r\n\(providerID)\r\n".data(using: .utf8)!)
+                body.append("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\nContent-Type: application/octet-stream\r\n\r\n".data(using: .utf8)!)
+                body.append(audioData)
+                body.append("\r\n--\(boundary)--\r\n".data(using: .utf8)!)
+
+                let url = sess.endpoint + "/api/v1/services/transcribe"
+                guard let reqURL = URL(string: url) else {
+                    completion(.failure(.parseError("Invalid URL")))
+                    return
+                }
+                var req = URLRequest(url: reqURL)
+                req.httpMethod = "POST"
+                req.setValue("Bearer \(sess.sessionToken)", forHTTPHeaderField: "Authorization")
+                req.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+                req.httpBody = body
+
+                URLSession.shared.dataTask(with: req) { data, response, error in
+                    if let error = error { completion(.failure(.networkError(error))); return }
+                    guard let http = response as? HTTPURLResponse, let data = data else {
+                        completion(.failure(.parseError("No response"))); return
+                    }
+                    if http.statusCode >= 400 {
+                        let msg = (try? JSONSerialization.jsonObject(with: data) as? [String: Any])?["error"] as? String ?? ""
+                        completion(.failure(.httpError(statusCode: http.statusCode, message: msg))); return
+                    }
+                    guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                        completion(.failure(.parseError("Invalid transcribe response"))); return
+                    }
+                    completion(.success(TranscribeResult(
+                        text: json["text"] as? String ?? "",
+                        language: json["language"] as? String ?? "",
+                        duration: (json["duration"] as? NSNumber)?.doubleValue ?? 0
+                    )))
+                }.resume()
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    // MARK: - Invoke (LLM proxy)
+
+    public struct InvokeResult {
+        public let content: String
+        public let model: String
+        public let inputTokens: Int
+        public let outputTokens: Int
+    }
+
+    public func invoke(
+        providerID: String,
+        model: String,
+        messages: [[String: Any]],
+        completion: @escaping (Result<InvokeResult, AnfDeviceError>) -> Void
+    ) {
+        session(service: "invoke") { [self] result in
+            switch result {
+            case .success(let sess):
+                let url = sess.endpoint + "/api/v1/services/invoke"
+                let body: [String: Any] = [
+                    "provider_id": providerID,
+                    "model": model,
+                    "messages": messages
+                ]
+                Self.postAny(url: url, body: body, token: sess.sessionToken) { res in
+                    switch res {
+                    case .success(let data):
+                        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                            completion(.failure(.parseError("Invalid invoke response"))); return
+                        }
+                        completion(.success(InvokeResult(
+                            content: json["content"] as? String ?? "",
+                            model: json["model"] as? String ?? "",
+                            inputTokens: (json["input_tokens"] as? NSNumber)?.intValue ?? 0,
+                            outputTokens: (json["output_tokens"] as? NSNumber)?.intValue ?? 0
+                        )))
+                    case .failure(let err): completion(.failure(err))
+                    }
+                }
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    // MARK: - Export
+
+    public struct ExportTask {
+        public let id: String
+        public let status: String
+        public let downloadURL: String
+        public let error: String
+    }
+
+    public func exportCreate(
+        rootID: String, fromMs: Int64, toMs: Int64, format: String = "mp4",
+        completion: @escaping (Result<ExportTask, AnfDeviceError>) -> Void
+    ) {
+        session(service: "media") { [self] result in
+            switch result {
+            case .success(let sess):
+                let url = "\(sess.endpoint)/v1/media/\(rootID)/export"
+                let body: [String: Any] = ["from_ms": fromMs, "to_ms": toMs, "format": format]
+                Self.postAny(url: url, body: body, token: sess.sessionToken) { res in
+                    switch res {
+                    case .success(let data):
+                        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                            completion(.failure(.parseError("Invalid export response"))); return
+                        }
+                        completion(.success(Self.parseExportTask(json)))
+                    case .failure(let err): completion(.failure(err))
+                    }
+                }
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    public func exportStatus(
+        rootID: String, taskID: String,
+        completion: @escaping (Result<ExportTask, AnfDeviceError>) -> Void
+    ) {
+        session(service: "media") { [self] result in
+            switch result {
+            case .success(let sess):
+                let url = "\(sess.endpoint)/v1/media/\(rootID)/export/\(taskID)"
+                Self.get(url: url, token: sess.sessionToken) { res in
+                    switch res {
+                    case .success(let data):
+                        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                            completion(.failure(.parseError("Invalid export status response"))); return
+                        }
+                        completion(.success(Self.parseExportTask(json)))
+                    case .failure(let err): completion(.failure(err))
+                    }
+                }
+            case .failure(let err): completion(.failure(err))
+            }
+        }
+    }
+
+    private static func parseExportTask(_ json: [String: Any]) -> ExportTask {
+        ExportTask(
+            id: json["id"] as? String ?? "",
+            status: json["status"] as? String ?? "",
+            downloadURL: json["download_url"] as? String ?? "",
+            error: json["error"] as? String ?? ""
+        )
     }
 
     // MARK: - Playback

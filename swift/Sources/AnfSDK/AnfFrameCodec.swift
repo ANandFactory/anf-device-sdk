@@ -103,8 +103,37 @@ public enum AnfFrameCodec {
         return buf
     }
 
-    public static func buildHello(rootId: String, safeSeq: Int64 = 0) -> String {
-        #"{"root_id":"\#(rootId)","safe_seq":\#(safeSeq),"suppress_soft_ack":true}"#
+    public static func buildHello(
+        rootId: String,
+        safeSeq: Int64 = 0,
+        uid: String = "",
+        relayId: String = "",
+        lane: Int = 0,
+        suppressSoftAck: Bool = true
+    ) -> String {
+        var parts = [#""root_id":"\#(rootId)""#, #""safe_seq":\#(safeSeq)"#]
+        if !uid.isEmpty { parts.append(#""uid":"\#(uid)""#) }
+        if !relayId.isEmpty { parts.append(#""relay_id":"\#(relayId)""#) }
+        if lane != 0 { parts.append(#""lane":\#(lane)"#) }
+        if suppressSoftAck { parts.append(#""suppress_soft_ack":true"#) }
+        return "{\(parts.joined(separator: ","))}"
+    }
+
+    // MARK: - Video Frame Validation
+
+    public static func validateVideoFrame(mediaType: UInt8, codec: UInt8, data: Data) -> String? {
+        guard mediaType == 1 else { return nil } // video only
+        switch codec {
+        case 16, 17: // H264, H265
+            if data.count >= 4, data[0] == 0, data[1] == 0, data[2] == 0, data[3] == 1 { return nil }
+            if data.count >= 3, data[0] == 0, data[1] == 0, data[2] == 1 { return nil }
+            return "h264/h265 frame must start with NAL start code (00 00 00 01 or 00 00 01)"
+        case 18: // MJPEG
+            if data.count >= 2, data[0] == 0xFF, data[1] == 0xD8 { return nil }
+            return "mjpeg frame must start with JPEG SOI marker (FF D8)"
+        default:
+            return nil
+        }
     }
 
     // MARK: - CRC32
