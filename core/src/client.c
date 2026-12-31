@@ -2,6 +2,7 @@
 #include "anf/activate.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #define WIFI_TIMEOUT_MS    10000
 #define STATS_INTERVAL_MS  30000
