@@ -325,6 +325,7 @@ public class AnfDevice {
         public let lsnEnd: Int64
         public let lanes: [Int]
         public let playUrl: String
+        public let thumbnailUrl: String
 
         public var mediaType: String {
             if lanes.contains(0) && lanes.contains(10) { return "all" }
@@ -364,7 +365,8 @@ public class AnfDevice {
                                 lsnStart: (m["lsn_start"] as? NSNumber)?.int64Value ?? 0,
                                 lsnEnd: (m["lsn_end"] as? NSNumber)?.int64Value ?? 0,
                                 lanes: m["lanes"] as? [Int] ?? [],
-                                playUrl: m["play_url"] as? String ?? ""
+                                playUrl: m["play_url"] as? String ?? "",
+                                thumbnailUrl: m["thumbnail_url"] as? String ?? ""
                             )
                         }
                         completion(.success(recordings))
@@ -439,7 +441,8 @@ public class AnfDevice {
                         lsnStart: (m["lsn_start"] as? NSNumber)?.int64Value ?? 0,
                         lsnEnd: (m["lsn_end"] as? NSNumber)?.int64Value ?? 0,
                         lanes: m["lanes"] as? [Int] ?? [],
-                        playUrl: ""
+                        playUrl: m["play_url"] as? String ?? "",
+                        thumbnailUrl: m["thumbnail_url"] as? String ?? ""
                     )
                     onEvent(RecordingEvent(type: currentEvent, recording: rec))
                 }
