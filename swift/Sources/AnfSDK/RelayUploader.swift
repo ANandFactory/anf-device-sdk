@@ -1,6 +1,6 @@
 import Foundation
 
-enum UploaderState: String {
+public enum UploaderState: String {
     case idle, connecting, streaming, paused, error
 }
 

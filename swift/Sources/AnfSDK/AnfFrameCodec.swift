@@ -1,29 +1,29 @@
 import Foundation
 
-struct AnfDecodedFrame {
-    let chunkSeq: UInt64
-    let rootAt: Int64
-    let relayAt: Int64
-    let mediaType: UInt8
-    let codec: UInt8
-    let sampleRate: UInt16
-    let channels: UInt8
-    let durationMs: UInt16
-    let liveOrdinal: UInt32
-    let flags: UInt8
-    let geoLat: Float
-    let geoLng: Float
-    let payload: Data
+public struct AnfDecodedFrame {
+    public let chunkSeq: UInt64
+    public let rootAt: Int64
+    public let relayAt: Int64
+    public let mediaType: UInt8
+    public let codec: UInt8
+    public let sampleRate: UInt16
+    public let channels: UInt8
+    public let durationMs: UInt16
+    public let liveOrdinal: UInt32
+    public let flags: UInt8
+    public let geoLat: Float
+    public let geoLng: Float
+    public let payload: Data
 }
 
-enum AnfFrameCodec {
-    static let frameVersion: UInt8 = 2
-    static let headerMin = 41
-    static let headerGeo = 49
-    static let flagBackfill: UInt8 = 0x01
-    static let flagHasGeo: UInt8 = 0x02
+public enum AnfFrameCodec {
+    public static let frameVersion: UInt8 = 2
+    public static let headerMin = 41
+    public static let headerGeo = 49
+    public static let flagBackfill: UInt8 = 0x01
+    public static let flagHasGeo: UInt8 = 0x02
 
-    static func decode(_ data: Data) -> AnfDecodedFrame? {
+    public static func decode(_ data: Data) -> AnfDecodedFrame? {
         guard data.count >= headerMin else { return nil }
 
         var offset = 0
@@ -71,7 +71,7 @@ enum AnfFrameCodec {
         )
     }
 
-    static func encode(
+    public static func encode(
         chunkSeq: UInt64, rootAt: Int64, relayAt: Int64 = 0,
         mediaType: UInt8, codec: UInt8,
         sampleRate: UInt16 = 16000, channels: UInt8 = 1,
@@ -103,7 +103,7 @@ enum AnfFrameCodec {
         return buf
     }
 
-    static func buildHello(rootId: String, safeSeq: Int64 = 0) -> String {
+    public static func buildHello(rootId: String, safeSeq: Int64 = 0) -> String {
         #"{"root_id":"\#(rootId)","safe_seq":\#(safeSeq),"suppress_soft_ack":true}"#
     }
 

@@ -1,10 +1,10 @@
 import Foundation
 
-final class BleRelay {
+public final class BleRelay {
 
     private let device: AnfDevice
-    private(set) var state: RelayState = .idle
-    var onStateChange: ((RelayStats) -> Void)?
+    public private(set) var state: RelayState = .idle
+    public var onStateChange: ((RelayStats) -> Void)?
 
     private var store: FrameStore?
     private var uploader: RelayUploader?
@@ -13,11 +13,11 @@ final class BleRelay {
     private var _framesReceived: Int64 = 0
     private let lock = NSLock()
 
-    init(device: AnfDevice) {
+    public init(device: AnfDevice) {
         self.device = device
     }
 
-    func start(serial: String) {
+    public func start(serial: String) {
         guard state == .idle else { return }
 
         let rid = serial.isEmpty ? "BLE-\(UUID().uuidString.prefix(8))" : serial
@@ -46,7 +46,7 @@ final class BleRelay {
         ul.start()
     }
 
-    func stop() {
+    public func stop() {
         uploader?.stop()
         uploader = nil
         store?.close()
@@ -56,7 +56,7 @@ final class BleRelay {
         emitStats()
     }
 
-    func feedAudio(opusPayload: Data) {
+    public func feedAudio(opusPayload: Data) {
         guard let s = store, let rid = rootId else { return }
         lock.lock()
         let seqVal = seq
@@ -82,7 +82,7 @@ final class BleRelay {
         uploader?.notifyNewFrames()
     }
 
-    func feedVideo(jpegPayload: Data) {
+    public func feedVideo(jpegPayload: Data) {
         guard let s = store, let rid = rootId else { return }
         lock.lock()
         let seqVal = seq
@@ -104,7 +104,7 @@ final class BleRelay {
         uploader?.notifyNewFrames()
     }
 
-    func stats() -> RelayStats {
+    public func stats() -> RelayStats {
         RelayStats(
             state: state,
             deviceRootId: rootId,

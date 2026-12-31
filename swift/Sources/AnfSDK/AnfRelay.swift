@@ -1,18 +1,18 @@
 import Foundation
 
-enum RelayState: String {
+public enum RelayState: String {
     case idle, starting, serverListening, deviceConnected, uploading, error
 }
 
-struct RelayStats {
-    let state: RelayState
-    let deviceRootId: String?
-    let framesReceived: Int64
-    let framesUploaded: Int64
-    let framesPending: Int
-    let uploaderState: UploaderState
+public struct RelayStats {
+    public let state: RelayState
+    public let deviceRootId: String?
+    public let framesReceived: Int64
+    public let framesUploaded: Int64
+    public let framesPending: Int
+    public let uploaderState: UploaderState
 
-    init(
+    public init(
         state: RelayState = .idle, deviceRootId: String? = nil,
         framesReceived: Int64 = 0, framesUploaded: Int64 = 0,
         framesPending: Int = 0, uploaderState: UploaderState = .idle
@@ -26,24 +26,24 @@ struct RelayStats {
     }
 }
 
-final class AnfRelay {
+public final class AnfRelay {
 
     private let device: AnfDevice
     private let port: UInt16
 
-    private(set) var state: RelayState = .idle
-    var onStateChange: ((RelayStats) -> Void)?
+    public private(set) var state: RelayState = .idle
+    public var onStateChange: ((RelayStats) -> Void)?
 
     private var store: FrameStore?
     private var server: RelayServer?
     private var uploader: RelayUploader?
 
-    init(device: AnfDevice, port: UInt16 = RelayServer.defaultPort) {
+    public init(device: AnfDevice, port: UInt16 = RelayServer.defaultPort) {
         self.device = device
         self.port = port
     }
 
-    func start() {
+    public func start() {
         guard state == .idle else { return }
 
         state = .starting
@@ -85,7 +85,7 @@ final class AnfRelay {
         }
     }
 
-    func stop() {
+    public func stop() {
         uploader?.stop()
         uploader = nil
         server?.stop()
@@ -96,7 +96,7 @@ final class AnfRelay {
         emitStats()
     }
 
-    func stats() -> RelayStats {
+    public func stats() -> RelayStats {
         RelayStats(
             state: state,
             deviceRootId: server?.deviceRootId,

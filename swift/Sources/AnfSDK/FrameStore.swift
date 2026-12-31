@@ -1,30 +1,30 @@
 import Foundation
 import SQLite3
 
-struct StoredFrame {
-    let seq: Int64
-    let rootId: String
-    let receivedAt: Int64
-    let mediaType: UInt8
-    let codec: UInt8
-    let sampleRate: Int32
-    let channels: UInt8
-    let durationMs: Int32
-    let rootAt: Int64
-    let liveOrdinal: Int64
-    let flags: UInt8
-    let geoLat: Float
-    let geoLng: Float
-    let payload: Data
-    let uploaded: Int32
+public struct StoredFrame {
+    public let seq: Int64
+    public let rootId: String
+    public let receivedAt: Int64
+    public let mediaType: UInt8
+    public let codec: UInt8
+    public let sampleRate: Int32
+    public let channels: UInt8
+    public let durationMs: Int32
+    public let rootAt: Int64
+    public let liveOrdinal: Int64
+    public let flags: UInt8
+    public let geoLat: Float
+    public let geoLng: Float
+    public let payload: Data
+    public let uploaded: Int32
 }
 
-final class FrameStore {
+public final class FrameStore {
 
     private var db: OpaquePointer?
     private let queue = DispatchQueue(label: "com.anandfactory.anfsdk.framestore")
 
-    init() {
+    public init() {
         let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!
         let path = docs.appendingPathComponent("anf_relay.db").path
 
@@ -58,12 +58,12 @@ final class FrameStore {
 
     deinit { sqlite3_close(db) }
 
-    func close() {
+    public func close() {
         queue.sync { sqlite3_close(db); db = nil }
     }
 
     @discardableResult
-    func insertFrame(
+    public func insertFrame(
         rootId: String, deviceSeq: Int64,
         mediaType: UInt8, codec: UInt8, sampleRate: Int32, channels: UInt8,
         durationMs: Int32, rootAt: Int64, liveOrdinal: Int64, flags: UInt8,
@@ -103,7 +103,7 @@ final class FrameStore {
         }
     }
 
-    func pendingFrames(limit: Int = 50) -> [StoredFrame] {
+    public func pendingFrames(limit: Int = 50) -> [StoredFrame] {
         queue.sync {
             guard let db = db else { return [] }
             let sql = "SELECT * FROM frames WHERE uploaded = 0 ORDER BY seq ASC LIMIT ?"
@@ -118,10 +118,10 @@ final class FrameStore {
         }
     }
 
-    func markSent(seqs: [Int64]) { updateUploaded(seqs: seqs, value: 1) }
-    func markAcked(seqs: [Int64]) { updateUploaded(seqs: seqs, value: 2) }
+    public func markSent(seqs: [Int64]) { updateUploaded(seqs: seqs, value: 1) }
+    public func markAcked(seqs: [Int64]) { updateUploaded(seqs: seqs, value: 2) }
 
-    func highWatermark(rootId: String) -> Int64 {
+    public func highWatermark(rootId: String) -> Int64 {
         queue.sync {
             guard let db = db else { return 0 }
             var stmt: OpaquePointer?
@@ -132,7 +132,7 @@ final class FrameStore {
         }
     }
 
-    func pendingCount() -> Int {
+    public func pendingCount() -> Int {
         queue.sync {
             guard let db = db else { return 0 }
             var stmt: OpaquePointer?
@@ -142,7 +142,7 @@ final class FrameStore {
         }
     }
 
-    func totalCount() -> Int {
+    public func totalCount() -> Int {
         queue.sync {
             guard let db = db else { return 0 }
             var stmt: OpaquePointer?
@@ -152,7 +152,7 @@ final class FrameStore {
         }
     }
 
-    func purgeAcked(olderThanMs: Int64 = 7 * 86400 * 1000) {
+    public func purgeAcked(olderThanMs: Int64 = 7 * 86400 * 1000) {
         queue.sync {
             guard let db = db else { return }
             let cutoff = Int64(Date().timeIntervalSince1970 * 1000) - olderThanMs
@@ -164,7 +164,7 @@ final class FrameStore {
         }
     }
 
-    func purgeStale(maxAgeMs: Int64 = 3600_000) {
+    public func purgeStale(maxAgeMs: Int64 = 3600_000) {
         queue.sync {
             guard let db = db else { return }
             let cutoff = Int64(Date().timeIntervalSince1970 * 1000) - maxAgeMs

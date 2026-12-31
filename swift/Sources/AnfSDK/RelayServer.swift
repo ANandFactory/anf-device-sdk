@@ -1,9 +1,9 @@
 import Foundation
 import Network
 
-final class RelayServer {
+public final class RelayServer {
 
-    static let defaultPort: UInt16 = 10401
+    public static let defaultPort: UInt16 = 10401
 
     private let store: FrameStore
     private let port: UInt16
@@ -11,24 +11,24 @@ final class RelayServer {
     private var listener: NWListener?
     private var deviceConn: NWConnection?
 
-    private(set) var deviceRootId: String?
-    var isDeviceConnected: Bool { deviceConn?.state == .ready }
+    public private(set) var deviceRootId: String?
+    public var isDeviceConnected: Bool { deviceConn?.state == .ready }
 
     private var pendingAcks: [Int64] = []
     private var lastAckTime: TimeInterval = 0
     private var _framesReceived: Int64 = 0
-    var totalFramesReceived: Int64 { _framesReceived }
+    public var totalFramesReceived: Int64 { _framesReceived }
 
-    var onDeviceConnected: ((String) -> Void)?
-    var onDeviceDisconnected: (() -> Void)?
-    var onFrameReceived: (() -> Void)?
+    public var onDeviceConnected: ((String) -> Void)?
+    public var onDeviceDisconnected: (() -> Void)?
+    public var onFrameReceived: (() -> Void)?
 
-    init(store: FrameStore, port: UInt16 = defaultPort) {
+    public init(store: FrameStore, port: UInt16 = defaultPort) {
         self.store = store
         self.port = port
     }
 
-    func start() throws {
+    public func start() throws {
         let params = NWParameters.tcp
         let ws = NWProtocolWebSocket.Options()
         params.defaultProtocolStack.applicationProtocols.insert(ws, at: 0)
@@ -48,7 +48,7 @@ final class RelayServer {
         listener = l
     }
 
-    func stop() {
+    public func stop() {
         flushPendingAcks()
         deviceConn?.cancel()
         deviceConn = nil

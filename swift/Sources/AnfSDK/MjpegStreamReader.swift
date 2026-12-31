@@ -3,24 +3,26 @@ import Foundation
 import UIKit
 #endif
 
-final class MjpegStreamReader {
+public final class MjpegStreamReader {
 
     private var task: URLSessionDataTask?
     private var currentUrl: String?
     private let queue = DispatchQueue(label: "com.anandfactory.anfsdk.mjpeg", qos: .userInitiated)
 
-    var onFrame: ((Data) -> Void)?
-    var onConnectionFailed: (() -> Void)?
-    private(set) var fps: Float = 0
+    public var onFrame: ((Data) -> Void)?
+    public var onConnectionFailed: (() -> Void)?
+    public private(set) var fps: Float = 0
 
-    func start(url: String) {
+    public init() {}
+
+    public func start(url: String) {
         guard url != currentUrl else { return }
         stop()
         currentUrl = url
         queue.async { [weak self] in self?.connectLoop(url: url) }
     }
 
-    func stop() {
+    public func stop() {
         currentUrl = nil
         task?.cancel()
         task = nil
