@@ -1,6 +1,6 @@
 {
     "name": "anf-device-sdk",
-    "version": "0.3.0",
+    "version": "0.3.1",
     "description": "AnandFactory media engine SDK — stream audio/video from any device",
     "keywords": "anandfactory,media,streaming,websocket,ble,iot",
     "authors": {
@@ -9,7 +9,7 @@
     "frameworks": ["arduino", "espidf"],
     "platforms": ["espressif32", "nordicnrf52"],
     "build": {
-        "flags": ["-Icore/include"],
+        "flags": ["-Icore/include", "-Iesp32"],
         "srcFilter": ["+<core/src/>", "+<esp32/>"]
     }
 }
