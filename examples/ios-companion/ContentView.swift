@@ -3,7 +3,7 @@
 
 import SwiftUI
 import CoreBluetooth
-import AnfSDK
+import AnfDeviceSDK
 import AVKit
 
 // --- Replace these for your product ---

@@ -22,7 +22,7 @@ relays audio to the platform, and lists recordings.
 
 ```
 ContentView.swift   — scan, connect, start relay, list recordings
-AnfSDK (imported):
+AnfDeviceSDK (imported):
   BleRelay.swift    — BLE→FrameStore→RelayUploader pipeline
   AnfDevice.swift   — platform API (recordings, HLS, shares)
   FrameStore.swift  — SQLite durable delivery queue

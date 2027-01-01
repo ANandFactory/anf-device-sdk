@@ -21,7 +21,7 @@ relays audio to the platform, and lists recordings.
 
 ```
 MainActivity.kt     — scan, connect, start relay, list recordings
-AnfSDK (imported):
+AnfDeviceSDK (imported):
   BleRelay.kt       — BLE→FrameStore→RelayUploader pipeline
   AnfDevice.kt      — platform API (recordings, HLS, shares)
   FrameStore.kt     — SQLite durable delivery queue

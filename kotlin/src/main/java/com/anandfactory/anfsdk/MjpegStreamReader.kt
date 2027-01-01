@@ -19,10 +19,10 @@ class MjpegStreamReader(context: Context) {
     private var currentUrl: String? = null
     private val wifiLock: WifiManager.WifiLock =
         (context.applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
-            .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "AnfSDK:mjpeg")
+            .createWifiLock(WifiManager.WIFI_MODE_FULL_HIGH_PERF, "AnfDeviceSDK:mjpeg")
     private val wakeLock: PowerManager.WakeLock =
         (context.applicationContext.getSystemService(Context.POWER_SERVICE) as PowerManager)
-            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AnfSDK:mjpeg")
+            .newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AnfDeviceSDK:mjpeg")
 
     private val _frame = MutableStateFlow<Bitmap?>(null)
     val frame: StateFlow<Bitmap?> = _frame

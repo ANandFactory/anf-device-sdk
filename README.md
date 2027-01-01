@@ -302,7 +302,7 @@ anf-device-sdk/
 ├── zephyr/                         # Zephyr RTOS transport wrapper
 │   └── anf_zephyr.c                   # WiFi, HTTP, WebSocket via Zephyr APIs
 ├── swift/                          # iOS SDK
-│   └── Sources/AnfSDK/
+│   └── Sources/AnfDeviceSDK/
 │       ├── AnfDevice.swift               # platform API (devices, recordings, HLS, shares)
 │       ├── BleRelay.swift                # BLE → FrameStore → RelayUploader
 │       ├── FrameStore.swift              # SQLite durable delivery queue
