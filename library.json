@@ -1,6 +1,6 @@
 {
     "name": "anf-device-sdk",
-    "version": "0.2.0",
+    "version": "0.3.0",
     "description": "AnandFactory media engine SDK — stream audio/video from any device",
     "keywords": "anandfactory,media,streaming,websocket,ble,iot",
     "authors": {

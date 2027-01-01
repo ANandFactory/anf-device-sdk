@@ -2,10 +2,10 @@
 import PackageDescription
 
 let package = Package(
-    name: "AnfSDK",
+    name: "AnfDeviceSDK",
     platforms: [.iOS(.v16), .macOS(.v13)],
     products: [
-        .library(name: "AnfSDK", targets: ["AnfSDK"]),
+        .library(name: "AnfDeviceSDK", targets: ["AnfDeviceSDK"]),
     ],
     targets: [
         .target(
@@ -14,9 +14,9 @@ let package = Package(
             publicHeadersPath: "include"
         ),
         .target(
-            name: "AnfSDK",
+            name: "AnfDeviceSDK",
             dependencies: ["AnfCore"],
-            path: "swift/Sources/AnfSDK"
+            path: "swift/Sources/AnfDeviceSDK"
         ),
     ]
 )
