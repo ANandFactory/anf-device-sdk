@@ -9,6 +9,7 @@
     "frameworks": ["arduino", "espidf"],
     "platforms": ["espressif32", "nordicnrf52"],
     "build": {
+        "srcDir": ".",
         "flags": ["-Icore/include", "-Iesp32"],
         "srcFilter": ["+<core/src/>", "+<esp32/>"]
     }
