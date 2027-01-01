@@ -104,10 +104,14 @@ Build firmware, flash to device, verify audio/video appears on the platform.
 # ESP32 (PlatformIO)
 pio run -t upload && pio device monitor
 
-# Run C core tests
-cc -Wall -Wextra -std=c99 -Iinclude -Isrc \
-    src/frame.c src/session.c src/hello.c src/ack.c src/json_util.c \
-    tests/test_frame.c -o test && ./test
+# Run all tests (C + Swift)
+make test
+
+# Run C core tests only
+make test-c
+
+# Check drift against platform SDK
+make check
 ```
 
 ## Client State Machine
@@ -275,19 +279,24 @@ Expected behavior. On reconnect, the server sends the watermark (last persisted 
 
 ```
 anf-device-sdk/
+├── Makefile                        # make test, make check, make mirror
+├── Package.swift                   # Swift Package Manager (AnfDeviceSDK)
+├── library.json                    # PlatformIO library manifest
+├── CMakeLists.txt                  # CMake build (Zephyr / host tests)
 ├── examples/                       # working starter projects
 │   ├── esp32-audio/                   # PlatformIO — stream audio to platform
 │   ├── android-companion/             # Kotlin — BLE relay + recordings
 │   ├── ios-companion/                 # Swift — BLE relay + recordings
 │   └── new-platform/                  # C port template for new MCUs
 ├── include/anf/                    # public C headers
+│   ├── anf.h                          # master include
 │   ├── client.h                       # anf_client API, anf_port_t, config
 │   ├── protocol.h                     # constants — codecs, media types, limits
 │   ├── frame.h                        # v2 binary frame encode/decode + CRC32
 │   ├── session.h                      # session token request/response
 │   ├── hello.h                        # HELLO/RESUME handshake
 │   ├── ack.h                          # durable_ack, soft_ack, error parsing
-│   └── anf.h                          # master include
+│   └── activate.h                     # device activation
 ├── src/                            # C core implementation
 │   ├── client.c                       # state machine, reconnect, send
 │   ├── frame.c                        # frame codec + CRC32-IEEE
@@ -296,6 +305,7 @@ anf-device-sdk/
 │   ├── ack.c                          # server message dispatch
 │   ├── json_util.c                    # minimal JSON parser (no deps)
 │   └── activate.c                     # device activation
+├── core/                           # SPM-compatible C source (symlinks to include/ + src/)
 ├── esp32/                          # ESP32-S3 transport wrapper
 │   ├── anf_esp32.h                    # anf_esp32_port_init()
 │   └── anf_esp32.cpp                  # WiFi, HTTP, WebSocket via Arduino
@@ -323,12 +333,13 @@ anf-device-sdk/
 │       ├── AnfFrameCodec.kt
 │       ├── AnfProtocol.kt
 │       └── AnfRelay.kt
-├── docs/
-│   └── media-api-spec.md            # ANF media engine API specification
+├── tools/
+│   └── check-sdk-drift.sh           # 20-point drift check vs platform SDK
 ├── tests/
-│   └── test_frame.c                  # 13 unit tests (frame, session, hello, ack)
-├── CMakeLists.txt                  # CMake build (Zephyr / host tests)
-└── library.json                    # PlatformIO library manifest
+│   ├── test_frame.c                  # unit tests (frame, session, hello, ack)
+│   └── test_conformance.c            # conformance tests
+└── docs/
+    └── media-api-spec.md            # ANF media engine API specification
 ```
 
 ## Protocol Reference
